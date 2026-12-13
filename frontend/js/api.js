@@ -9,7 +9,7 @@
  */
 const SkyBookAPI = (() => {
     // Sau khi deploy Spring Boot lên Render, dán link Render vào CLOUD_API_URL bên dưới:
-    const CLOUD_API_URL = "https://skybook-backend.onrender.com/api";
+    const CLOUD_API_URL = "https://skybook-backend-ujbv.onrender.com/api";
     const IS_LOCAL = ["localhost", "127.0.0.1", ""].includes(window.location.hostname) || window.location.protocol === "file:";
     const BASE_URL = IS_LOCAL ? "http://localhost:8080/api" : CLOUD_API_URL;
     const STORAGE_KEY = "SKYBOOK_DB_V3";
