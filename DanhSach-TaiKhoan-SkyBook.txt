@@ -1,0 +1,41 @@
+﻿====================================================================
+DANH SÁCH TÀI KHOẢN & DỮ LIỆU KIỂM THỬ HỆ THỐNG SKYBOOK
+====================================================================
+
+1. KHÁCH TRUY CẬP (GUEST - Vai trò: Xem công khai, chưa đăng nhập)
+   - Quyền hạn: Tìm kiếm chuyến bay, xem lịch trình và bảng giá.
+   - Yêu cầu đăng nhập: Bắt buộc đăng nhập JWT khi chọn ghế & đặt vé.
+
+2. KHÁCH HÀNG (ROLE: KHACH_HANG)
+   - Mã tài khoản : TK001 | Mã khách hàng: KH001
+   - Họ và tên    : Hồ Văn Đức
+   - Email        : duc.hv@skybook.vn
+   - Mật khẩu     : 123456
+   - Số điện thoại: 0901234567
+   - Quyền hạn    : Chọn ghế (giữ 15p), đặt vé, áp mã giảm giá, thanh toán,
+                    xem vé điện tử, gửi yêu cầu đổi/hủy vé, đánh giá.
+
+3. NHÂN VIÊN HỖ TRỢ (ROLE: NHAN_VIEN)
+   - Mã tài khoản : TK002 | Mã nhân viên: NV001
+   - Họ và tên    : Nhân viên CSKH
+   - Email        : hotro@skybook.vn
+   - Mật khẩu     : 123456
+   - Số điện thoại: 0908889999
+   - Quyền hạn    : Tra cứu đặt chỗ/khách hàng, duyệt yêu cầu đổi vé,
+                    hủy vé & hoàn tiền (tự động giải phóng ghế), duyệt đánh giá.
+
+4. QUẢN TRỊ VIÊN (ROLE: QUAN_TRI)
+   - Mã tài khoản : TK003 | Mã quản trị: AD001
+   - Họ và tên    : Quản trị viên SkyBook
+   - Email        : admin@skybook.vn
+   - Mật khẩu     : 123456
+   - Số điện thoại: 0909998888
+   - Quyền hạn    : Thêm/xóa chuyến bay, tạo mã khuyến mãi, phân quyền
+                    và khóa/mở khóa tài khoản, xem doanh thu & nhật ký log.
+
+--------------------------------------------------------------------
+MÃ KHUYẾN MÃI KIỂM THỬ (BR03, BR04):
+- SKY500   : Giảm 500.000đ (Còn hiệu lực đến 31/12/2026)
+- BAYVUI20 : Giảm 20% tổng vé (Còn hiệu lực đến 31/12/2026)
+- TET2025  : Giảm 300.000đ (Đã hết hạn - dùng test thông báo lỗi BR03)
+====================================================================

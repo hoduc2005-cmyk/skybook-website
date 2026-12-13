@@ -1,0 +1,320 @@
+/* =========================================================================
+   BẢNG MÀU GỐC TOÀN HỆ THỐNG SKYBOOK
+   (Muốn đổi tông màu chủ đạo cả trang web, chỉ cần sửa mã màu tại đây)
+   ========================================================================= */
+:root {
+    --mau-chinh: #0f4c81;          /* Màu xanh dương thương hiệu SkyBook */
+    --mau-chinh-dam: #093358;      /* Màu xanh đậm khi rê chuột vào nút */
+    --mau-nhan: #f59e0b;           /* Màu vàng cam làm điểm nhấn */
+    --mau-nen-trang: #f1f5f9;      /* Màu nền tổng thể trang web */
+    --mau-nen-the: #ffffff;        /* Màu nền trắng của các khung, thẻ */
+    --mau-chu-chinh: #1e293b;      /* Màu chữ nội dung chính */
+    --mau-chu-phu: #64748b;        /* Màu chữ mô tả nhỏ / ghi chú mờ */
+    --mau-vien: #e2e8f0;           /* Màu đường viền khung, bảng */
+    --mau-thanh-cong: #10b981;     /* Màu xanh lá báo thành công */
+    --mau-nguy-hiem: #ef4444;      /* Màu đỏ báo lỗi / giá vé / nút xóa */
+    --mau-canh-bao: #f59e0b;       /* Màu vàng cảnh báo / chờ thanh toán */
+    --bo-goc: 10px;                /* Độ bo tròn góc các thẻ */
+    --do-bong: 0 4px 14px rgba(15, 23, 42, 0.08);
+}
+
+/* =========================================================================
+   BẢNG MÀU CHỮ & TRẠNG THÁI GẮN THEO TỪNG KHU VỰC CHỨC NĂNG
+   (Nhìn tên class là biết ngay màu của bộ phận nào trên giao diện)
+   ========================================================================= */
+/* --- Màu chữ khu vực Thanh điều hướng & Tài khoản --- */
+.mau-chu-ten-nguoi-dung { color: var(--mau-chu-chinh); font-weight: 700; }
+.mau-chu-ghi-chu-dang-nhap { color: var(--mau-chu-phu); }
+
+/* --- Màu chữ khu vực Tìm kiếm & Danh sách chuyến bay --- */
+.mau-chu-khong-co-chuyen-bay { color: var(--mau-chu-phu); }
+.mau-chu-gia-ve { font-size: 20px; font-weight: 800; color: #dc2626; display: block; margin-bottom: 8px; }
+
+/* --- Màu chữ khu vực Đặt vé & Mã giảm giá --- */
+.mau-chu-nhac-chon-ghe { color: var(--mau-canh-bao); font-weight: 600; }
+.mau-chu-tien-giam-gia { color: var(--mau-thanh-cong); font-weight: 600; }
+.mau-chu-thong-bao-ma-giam-loi { color: var(--mau-nguy-hiem); font-weight: 600; }
+.mau-chu-thong-bao-ma-giam-hop-le { color: var(--mau-thanh-cong); font-weight: 600; }
+
+/* --- Màu chữ khu vực Vé của tôi (Khách hàng) --- */
+.mau-chu-chua-co-ve { color: var(--mau-chu-phu); }
+.mau-chu-chi-tiet-ve { color: var(--mau-chu-chinh); }
+.mau-chu-tong-tien-ve { color: var(--mau-chinh); font-weight: 700; }
+
+/* --- Màu chữ khu vực Bảng Nhãn viên hỗ trợ --- */
+.mau-chu-bang-ho-tro { color: var(--mau-chu-phu); }
+
+/* --- Màu chữ khu vực Bảng Quản trị viên (Admin) --- */
+.mau-chu-bang-chuyen-bay { color: var(--mau-chu-phu); }
+.mau-chu-bang-khuyen-mai { color: var(--mau-chu-phu); }
+.mau-chu-bang-tai-khoan { color: var(--mau-chu-phu); }
+
+/* --- Nhãn màu trạng thái vé, yêu cầu & tài khoản --- */
+.nhan-trang-thai { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+.trang-thai-hoat-dong { background: #dcfce7; color: #166534; }          /* Xanh lá: Đã thanh toán / Hoạt động / Đã duyệt */
+.trang-thai-cho-xu-ly { background: #fef3c7; color: #92400e; }          /* Vàng: Chờ thanh toán / Chờ xử lý / Đã ẩn */
+.trang-thai-bi-khoa-hoac-huy { background: #fee2e2; color: #991b1b; }   /* Đỏ: Bị khóa (BI_KHOA) / Đã hủy / Từ chối */
+.trang-thai-mac-dinh { background: #dbeafe; color: #1e40af; }           /* Xanh dương: Vai trò / Trạng thái mặc định */
+
+/* --- Lớp tiện ích khoảng cách & ẩn hiện --- */
+.cach-tren-12 { margin-top: 12px; }
+.cach-tren-20 { margin-top: 20px; }
+.an { display: none !important; }
+
+/* =========================================================================
+   THIẾT LẬP CƠ BẢN TOÀN TRANG
+   ========================================================================= */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--mau-nen-trang);
+    color: var(--mau-chu-chinh);
+    line-height: 1.5;
+    padding-bottom: 80px;
+}
+
+.khung-noi-dung { max-width: 1200px; margin: 0 auto; padding: 0 16px; }
+
+/* =========================================================================
+   PHẦN 1: THANH CHUYỂN VAI TRÒ KIỂM THỬ (TRÊN CÙNG MÀU TỐI)
+   ========================================================================= */
+.thanh-kiem-thu { background: #0f172a; color: #e2e8f0; font-size: 13px; padding: 8px 0; }
+.noi-dung-thanh-kiem-thu { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.nhan-kiem-thu { font-weight: 600; color: #cbd5e1; }
+.nhom-nut-vai-tro { display: flex; flex-wrap: wrap; gap: 6px; }
+.che-do-api label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.che-do-api input[type="checkbox"] { width: auto; cursor: pointer; }
+
+.nut-vai-tro {
+    background: #1e293b;
+    color: #cbd5e1;
+    border: 1px solid #334155;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    font-size: 12px;
+    transition: 0.2s;
+}
+.nut-vai-tro.dang-chon,
+.nut-vai-tro:hover {
+    background: var(--mau-nhan);
+    color: #0f172a;
+    font-weight: 600;
+    border-color: var(--mau-nhan);
+}
+
+/* =========================================================================
+   PHẦN 2: THANH MENU CHÍNH & LOGO SKYBOOK
+   ========================================================================= */
+.thanh-menu { background: var(--mau-nen-the); border-bottom: 1px solid var(--mau-vien); position: sticky; top: 0; z-index: 50; }
+.noi-dung-thanh-menu { display: flex; align-items: center; justify-content: space-between; height: 66px; gap: 16px; }
+.thuong-hieu { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--mau-chinh); }
+.bieu-tuong-thuong-hieu { width: 38px; height: 38px; background: var(--mau-chinh); color: #fff; border-radius: 8px; display: grid; place-items: center; font-size: 20px; }
+.thuong-hieu small { display: block; font-size: 11px; color: var(--mau-chu-phu); }
+.danh-sach-menu { display: flex; gap: 8px; flex-wrap: wrap; }
+.nut-menu { background: transparent; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 600; color: var(--mau-chu-chinh); cursor: pointer; font-size: 14px; }
+.nut-menu.dang-chon,
+.nut-menu:hover { background: #e0f2fe; color: var(--mau-chinh); }
+.khu-vuc-tai-khoan { display: flex; align-items: center; gap: 8px; }
+
+/* =========================================================================
+   PHẦN 3: CÁC LOẠI NÚT BẤM DÙNG CHUNG
+   ========================================================================= */
+.nut { padding: 8px 16px; border-radius: 8px; border: 1px solid transparent; font-weight: 600; cursor: pointer; font-size: 14px; transition: 0.15s; }
+.nut-chinh { background: var(--mau-chinh); color: #fff; }
+.nut-chinh:hover { background: var(--mau-chinh-dam); }
+.nut-vien { background: #fff; border-color: var(--mau-vien); color: var(--mau-chu-chinh); }
+.nut-vien:hover { background: #f8fafc; }
+.nut-xanh-la { background: var(--mau-thanh-cong); color: #fff; }
+.nut-do { background: var(--mau-nguy-hiem); color: #fff; }
+.nut-vang { background: var(--mau-canh-bao); color: #0f172a; }
+.nut-nho { padding: 5px 10px; font-size: 12px; }
+.nut-lon { padding: 12px 20px; font-size: 15px; }
+.nut-rong-100 { width: 100%; }
+
+/* =========================================================================
+   PHẦN 4: Ô NHẬP LIỆU & BIỂU MẪU (FORM)
+   ========================================================================= */
+input, select, textarea { width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; background: #fff; color: var(--mau-chu-chinh); }
+input:focus, select:focus, textarea:focus { outline: 2px solid #93c5fd; border-color: var(--mau-chinh); }
+.nhom-nhap-lieu { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+.nhom-nhap-lieu label { font-size: 13px; font-weight: 600; color: #334155; }
+.hang-nhap-lieu { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cot-nut-tim { display: flex; flex-direction: column; justify-content: flex-end; }
+.chu-thich-nho { display: block; margin-top: 6px; font-size: 12.5px; color: var(--mau-chu-phu); }
+.bieu-mau-luoi { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
+.o-tim-nhanh { max-width: 260px; }
+.o-nhap-loi { border-color: #dc2626 !important; background: #fffafb; }
+
+/* =========================================================================
+   PHẦN 5: KHUNG CHUYỂN ĐỔI 5 MÀN HÌNH CHÍNH
+   ========================================================================= */
+.noi-dung-chinh { margin-top: 24px; }
+.man-hinh { display: none; }
+.man-hinh.dang-hien { display: block; }
+
+/* =========================================================================
+   PHẦN 6: MÀN HÌNH TÌM CHUYẾN BAY & ẢNH BÌA TRANG CHỦ
+   ========================================================================= */
+.anh-bia { width: 100%; aspect-ratio: 2 / 1; background: url("../images/banner.png") center / cover no-repeat; border-radius: 14px; box-shadow: var(--do-bong); }
+.anh-bia h1 { font-size: 26px; margin-bottom: 6px; }
+.khung-tim-chuyen { background: #fff; color: var(--mau-chu-chinh); padding: 18px; border-radius: 12px; margin-top: -28px; margin-bottom: 24px; position: relative; z-index: 10; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; align-items: end; box-shadow: var(--do-bong); }
+.khung-tim-chuyen .nhom-nhap-lieu { margin-bottom: 0; }
+
+.thanh-cong-cu-ket-qua { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px; }
+.khung-sap-xep { display: flex; align-items: center; gap: 8px; }
+.khung-sap-xep select { width: auto; }
+
+/* =========================================================================
+   PHẦN 7: DANH SÁCH & THẺ CHUYẾN BAY (CÓ ẢNH NỀN ĐỊA ĐIỂM)
+   ========================================================================= */
+.danh-sach-chuyen-bay { display: flex; flex-direction: column; gap: 12px; }
+.the-chuyen-bay { background: var(--mau-nen-the); border: 1px solid var(--mau-vien); border-radius: var(--bo-goc); padding: 18px 20px; display: grid; grid-template-columns: 1.4fr 2fr 1.2fr; align-items: center; gap: 16px; box-shadow: var(--do-bong); }
+.nhan-hang-bay { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; background: #e0f2fe; color: var(--mau-chinh); margin-bottom: 4px; }
+.tuyen-bay { display: flex; align-items: center; justify-content: space-between; text-align: center; gap: 12px; }
+.tuyen-bay strong { font-size: 20px; }
+.duong-noi-tuyen { flex: 1; border-top: 2px dashed #cbd5e1; position: relative; font-size: 12px; color: var(--mau-chu-phu); padding-top: 4px; }
+.khung-gia-ve { text-align: right; }
+
+/* Ảnh nền địa điểm cho thẻ chuyến bay & vé điện tử */
+.the-chuyen-bay.co-anh-nen {
+    background: linear-gradient(90deg, rgba(15, 23, 42, 0.42) 0%, rgba(15, 23, 42, 0.14) 50%, rgba(15, 23, 42, 0.42) 100%), var(--anh-nen-ve) center/cover no-repeat !important;
+    border: none;
+    border-left: 5px solid #38bdf8;
+    color: #ffffff;
+    min-height: 124px;
+}
+.the-chuyen-bay.co-anh-nen strong,
+.the-chuyen-bay.co-anh-nen div {
+    color: #ffffff;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.88);
+}
+.the-chuyen-bay.co-anh-nen small,
+.the-chuyen-bay.co-anh-nen .duong-noi-tuyen {
+    color: #f8fafc;
+    border-top-color: rgba(255, 255, 255, 0.8);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92);
+}
+.the-chuyen-bay.co-anh-nen .mau-chu-gia-ve {
+    display: inline-block;
+    background: rgba(255, 255, 255, 0.92);
+    color: #dc2626;
+    padding: 3px 10px;
+    border-radius: 8px;
+    text-shadow: none;
+}
+
+.ve-dien-tu-nen {
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.55) 0%, rgba(15, 23, 42, 0.30) 100%), var(--anh-nen-ve) center/cover no-repeat !important;
+    border: 1px solid #38bdf8 !important;
+    border-radius: 10px;
+    padding: 16px;
+    color: #ffffff !important;
+}
+.ve-dien-tu-nen * {
+    color: #ffffff !important;
+    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9);
+}
+.ve-dien-tu-nen .nhan-trang-thai {
+    text-shadow: none !important;
+    background: #16a34a !important;
+}
+
+/* =========================================================================
+   PHẦN 8: MÀN HÌNH ĐẶT VÉ, ĐỒNG HỒ GIỮ GHẾ & MÀU GHẾ NGỒI MÁY BAY
+   ========================================================================= */
+.the-noi-dung { background: var(--mau-nen-the); border: 1px solid var(--mau-vien); border-radius: var(--bo-goc); padding: 20px; box-shadow: var(--do-bong); }
+.tieu-de-khu-vuc { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
+.dong-ho-giu-ghe { background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; padding: 8px 14px; border-radius: 8px; display: flex; align-items: center; gap: 12px; }
+.luoi-dat-ve { display: grid; grid-template-columns: 1fr 1.25fr; gap: 20px; }
+
+/* Ô chú thích màu ghế ngồi (Ghế trống / Thương gia / Đang chọn / Đã đặt) */
+.chu-thich-ghe { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; margin: 12px 0; }
+.mau-ghe-ngoi { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: middle; margin-right: 4px; }
+.mau-ghe-ngoi-trong { background: #e2e8f0; border: 1px solid #94a3b8; }
+.mau-ghe-ngoi-thuong-gia { background: #fef3c7; border: 1px solid #f59e0b; }
+.mau-ghe-ngoi-dang-chon { background: var(--mau-chinh); }
+.mau-ghe-ngoi-da-dat { background: #94a3b8; opacity: 0.5; }
+
+/* Sơ đồ khoang máy bay & nút chọn ghế ngồi */
+.khoang-may-bay { background: #f8fafc; border: 2px solid #cbd5e1; border-radius: 36px 36px 14px 14px; padding: 20px 16px; max-width: 340px; margin: 0 auto; }
+.buong-lai { text-align: center; font-size: 11px; font-weight: 700; color: var(--mau-chu-phu); letter-spacing: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--mau-vien); margin-bottom: 14px; }
+.so-do-ghe { display: grid; grid-template-columns: repeat(3, 1fr) 22px repeat(3, 1fr); gap: 6px; }
+.nut-ghe-ngoi { padding: 8px 2px; border-radius: 6px; border: 1px solid #94a3b8; background: #fff; color: var(--mau-chu-chinh); font-size: 12px; font-weight: 700; cursor: pointer; }
+.nut-ghe-ngoi.ghe-thuong-gia { background: #fef3c7; border-color: #f59e0b; }
+.nut-ghe-ngoi.ghe-dang-chon { background: var(--mau-chinh); color: #fff; border-color: var(--mau-chinh); }
+.nut-ghe-ngoi.ghe-da-dat { background: #cbd5e1; color: #64748b; cursor: not-allowed; }
+.loi-di { display: grid; place-items: center; font-size: 10px; color: #94a3b8; font-weight: 700; }
+
+/* Khung tóm tắt giá vé & nhập mã giảm giá */
+.hop-tom-tat,
+.hop-ma-giam-gia,
+.bang-tinh-tien { background: #f8fafc; border: 1px solid var(--mau-vien); border-radius: 8px; padding: 12px; margin-bottom: 14px; }
+.nhom-nhap-ma-giam { display: flex; gap: 8px; margin-top: 6px; }
+.dong-gia { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 14px; }
+.dong-gia.tong-cong { border-top: 1px dashed #cbd5e1; padding-top: 8px; font-size: 17px; font-weight: 800; color: var(--mau-chinh); }
+.nhom-nut-dat-ve { display: flex; flex-direction: column; gap: 8px; }
+
+/* =========================================================================
+   PHẦN 9: MÀN HÌNH VÉ CỦA TÔI, NHÂN VIÊN HỖ TRỢ & QUẢN TRỊ VIÊN (ADMIN)
+   ========================================================================= */
+.bo-cuc-hai-cot { display: grid; grid-template-columns: 1fr 1.4fr; gap: 20px; }
+.luoi-thong-ke { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.the-thong-ke { background: var(--mau-nen-the); border: 1px solid var(--mau-vien); border-radius: var(--bo-goc); padding: 16px; box-shadow: var(--do-bong); }
+.the-thong-ke small { color: var(--mau-chu-phu); font-weight: 600; }
+.the-thong-ke strong { display: block; font-size: 22px; color: var(--mau-chinh); margin-top: 4px; }
+
+.khung-bang-cuon { overflow-x: auto; }
+.bang-du-lieu { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bang-du-lieu th,
+.bang-du-lieu td { padding: 10px; border-bottom: 1px solid var(--mau-vien); text-align: left; }
+.bang-du-lieu th { background: #f8fafc; font-weight: 700; }
+
+.the-don-dat-cho { border: 1px solid var(--mau-vien); border-radius: 10px; padding: 14px; margin-bottom: 12px; background: #fff; }
+.dong-ma-giam-gia { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border: 1px solid var(--mau-vien); border-radius: 8px; margin-bottom: 8px; gap: 8px; }
+.khung-nhat-ky { max-height: 220px; overflow-y: auto; background: #0f172a; color: #38bdf8; padding: 12px; border-radius: 8px; font-family: monospace; font-size: 12px; }
+.dong-nhat-ky { padding: 4px 0; border-bottom: 1px solid #1e293b; }
+
+/* =========================================================================
+   PHẦN 10: NGĂN KÉO SOI JWT / JSON API, HỘP THOẠI & THÔNG BÁO NỔI
+   ========================================================================= */
+.nut-soi-api { position: fixed; right: 20px; bottom: 20px; background: #0f172a; color: #38bdf8; border: 1px solid #38bdf8; padding: 10px 16px; border-radius: 999px; font-weight: 700; cursor: pointer; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25); z-index: 90; }
+.ngan-keo-api { position: fixed; top: 0; right: 0; width: 440px; max-width: 100vw; height: 100vh; background: #0f172a; color: #f8fafc; z-index: 120; display: flex; flex-direction: column; box-shadow: -6px 0 24px rgba(0, 0, 0, 0.4); }
+.dau-ngan-keo-api { padding: 14px 16px; border-bottom: 1px solid #1e293b; display: flex; justify-content: space-between; align-items: center; }
+.than-ngan-keo-api { padding: 16px; overflow-y: auto; flex: 1; }
+.than-ngan-keo-api h4 { color: #38bdf8; font-size: 13px; margin: 12px 0 6px; }
+.khoi-ma-json { background: #1e293b; padding: 10px; border-radius: 8px; font-size: 11px; white-space: pre-wrap; word-break: break-all; color: #a7f3d0; max-height: 220px; overflow-y: auto; }
+
+.hop-thoai-nen { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); display: grid; place-items: center; z-index: 110; padding: 16px; }
+.khung-hop-thoai { background: #fff; width: 100%; max-width: 480px; border-radius: 12px; padding: 20px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25); }
+.dau-hop-thoai { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--mau-vien); }
+.nut-dong-hop { background: none; border: none; font-size: 18px; cursor: pointer; color: var(--mau-chu-chinh); }
+
+.vung-thong-bao { position: fixed; top: 80px; right: 20px; z-index: 150; display: flex; flex-direction: column; gap: 8px; }
+.thong-bao-noi { background: #0f172a; color: #fff; padding: 12px 16px; border-radius: 8px; font-size: 13px; border-left: 4px solid var(--mau-thanh-cong); box-shadow: var(--do-bong); }
+.thong-bao-noi.thong-bao-loi { border-left-color: var(--mau-nguy-hiem); background: #7f1d1d; }
+
+/* =========================================================================
+   PHẦN 11: Ô NHẬP MẬT KHẨU (CON MẮT ẨN/HIỆN) & QUY TẮC MẬT KHẨU MẠNH
+   ========================================================================= */
+.khung-mat-khau { position: relative; display: flex; align-items: center; }
+.khung-mat-khau input { width: 100%; padding-right: 42px; }
+.nut-hien-mat-khau { position: absolute; right: 8px; background: transparent; border: none; cursor: pointer; font-size: 16px; padding: 4px 6px; color: #475569; line-height: 1; }
+.nut-hien-mat-khau:hover { color: var(--mau-chinh); }
+
+.canh-bao-hop-thoai { padding: 10px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; margin-bottom: 12px; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+.canh-bao-hop-thoai.canh-bao-thong-tin { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+
+.quy-tac-mat-khau { margin-top: 6px; padding: 8px 10px; background: #f8fafc; border: 1px solid var(--mau-vien); border-radius: 8px; font-size: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; }
+.muc-quy-tac-mat-khau { color: #dc2626; font-weight: 500; }
+.muc-quy-tac-mat-khau.dat-chuan { color: #16a34a; font-weight: 600; }
+
+/* =========================================================================
+   PHẦN 12: TỰ CO GIÃN TRÊN MÀN HÌNH NHỎ / ĐIỆN THOẠI
+   ========================================================================= */
+@media (max-width: 900px) {
+    .khung-tim-chuyen { grid-template-columns: 1fr 1fr; }
+    .the-chuyen-bay, .luoi-dat-ve, .bo-cuc-hai-cot { grid-template-columns: 1fr; }
+    .luoi-thong-ke { grid-template-columns: 1fr; }
+}

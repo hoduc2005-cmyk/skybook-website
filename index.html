@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SkyBook - Hệ Thống Bán Vé Máy Bay Trực Tuyến</title>
+    <link rel="stylesheet" href="frontend/css/style.css">
+</head>
+<body>
+    <!-- THANH CHUYỂN VAI TRÒ KIỂM THỬ -->
+    <div class="thanh-kiem-thu">
+        <div class="khung-noi-dung noi-dung-thanh-kiem-thu">
+            <span class="nhan-kiem-thu">Vai trò kiểm thử:</span>
+            <div class="nhom-nut-vai-tro">
+                <button class="nut-vai-tro dang-chon" data-role="GUEST" onclick="App.switchDemoRole('GUEST')">Khách truy cập</button>
+                <button class="nut-vai-tro" data-role="KHACH_HANG" onclick="App.switchDemoRole('KHACH_HANG')">Khách hàng (Hồ Văn Đức)</button>
+                <button class="nut-vai-tro" data-role="NHAN_VIEN" onclick="App.switchDemoRole('NHAN_VIEN')">Nhân viên hỗ trợ</button>
+                <button class="nut-vai-tro" data-role="QUAN_TRI" onclick="App.switchDemoRole('QUAN_TRI')">Quản trị viên</button>
+            </div>
+            <div class="che-do-api">
+                <label title="Bật khi chạy Spring Boot tại localhost:8080">
+                    <input type="checkbox" id="toggleRealApi" onchange="App.toggleApiBackend(this.checked)">
+                    Kết nối Spring Boot thật (8080)
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <!-- THANH MENU CHÍNH -->
+    <header class="thanh-menu">
+        <div class="khung-noi-dung noi-dung-thanh-menu">
+            <a href="#" class="thuong-hieu" onclick="App.navigate('search'); return false;">
+                <span class="bieu-tuong-thuong-hieu">✈</span>
+                <div>
+                    <strong>SkyBook</strong>
+                    <small>Đặt vé máy bay trực tuyến</small>
+                </div>
+            </a>
+
+            <nav class="danh-sach-menu" id="mainNav"></nav>
+
+            <div class="khu-vuc-tai-khoan" id="authZone">
+                <button class="nut nut-vien" onclick="App.openAuthModal('login')">Đăng nhập</button>
+                <button class="nut nut-chinh" onclick="App.openAuthModal('register')">Đăng ký</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="khung-noi-dung noi-dung-chinh">
+        <!-- 1. MÀN HÌNH TÌM CHUYẾN BAY -->
+        <!-- ==================== PHẦN 1: MÀN HÌNH TÌM KIẾM & DANH SÁCH CHUYẾN BAY ==================== -->
+        <section id="view-search" class="man-hinh dang-hien">
+            <div class="anh-bia" title="SkyBook - Đồng hành cùng bạn trong mọi chuyến bay"></div>
+
+            <form id="searchForm" class="khung-tim-chuyen" onsubmit="App.handleSearchFlights(event)">
+                <div class="nhom-nhap-lieu">
+                    <label for="fromAirport">Điểm khởi hành</label>
+                    <select id="fromAirport">
+                        <option value="SGN" selected>TP. Hồ Chí Minh (SGN)</option>
+                        <option value="HAN">Hà Nội (HAN)</option>
+                        <option value="DAD">Đà Nẵng (DAD)</option>
+                        <option value="PQC">Phú Quốc (PQC)</option>
+                    </select>
+                </div>
+                <div class="nhom-nhap-lieu">
+                    <label for="toAirport">Điểm đến</label>
+                    <select id="toAirport">
+                        <option value="">Tất cả điểm đến</option>
+                        <option value="HAN">Hà Nội (HAN)</option>
+                        <option value="DAD">Đà Nẵng (DAD)</option>
+                        <option value="PQC">Phú Quốc (PQC)</option>
+                        <option value="SGN">TP. Hồ Chí Minh (SGN)</option>
+                    </select>
+                </div>
+                <div class="nhom-nhap-lieu">
+                    <label for="flightDate">Ngày khởi hành</label>
+                    <input type="date" id="flightDate" value="2026-12-15">
+                </div>
+                <div class="nhom-nhap-lieu">
+                    <label for="airlineFilter">Hãng hàng không</label>
+                    <select id="airlineFilter" onchange="App.filterAndRenderFlights()">
+                        <option value="ALL">Tất cả hãng bay</option>
+                        <option value="VNA">Vietnam Airlines</option>
+                        <option value="VJC">Vietjet Air</option>
+                        <option value="VTA">Vietravel Airlines</option>
+                    </select>
+                </div>
+                <div class="nhom-nhap-lieu cot-nut-tim">
+                    <button type="submit" class="nut nut-chinh nut-lon">Tìm chuyến bay</button>
+                </div>
+            </form>
+
+            <div class="thanh-cong-cu-ket-qua">
+                <h2 id="flightResultTitle">Danh sách chuyến bay khai thác</h2>
+                <div class="khung-sap-xep">
+                    <label for="sortFlights">Sắp xếp:</label>
+                    <select id="sortFlights" onchange="App.filterAndRenderFlights()">
+                        <option value="PRICE_ASC">Giá thấp nhất trước</option>
+                        <option value="PRICE_DESC">Giá cao nhất trước</option>
+                        <option value="TIME_ASC">Giờ khởi hành sớm nhất</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="flightList" class="danh-sach-chuyen-bay"></div>
+        </section>
+
+        <!-- 2. MÀN HÌNH CHỌN GHẾ & THANH TOÁN -->
+        <!-- ==================== PHẦN 2: MÀN HÌNH CHỌN GHẾ NGỒI & ĐẶT VÉ ==================== -->
+        <section id="view-booking" class="man-hinh">
+            <div class="tieu-de-khu-vuc">
+                <button class="nut nut-vien" onclick="App.navigate('search')">← Quay lại danh sách chuyến bay</button>
+                <div id="seatHoldBanner" class="dong-ho-giu-ghe an">
+                    <span>Thời gian giữ ghế: <strong id="timerCountdown">15:00</strong></span>
+                    <button type="button" class="nut nut-nho nut-vang" onclick="App.simulateTimerExpire()">Test hết giờ (3s)</button>
+                </div>
+            </div>
+
+            <div class="luoi-dat-ve">
+                <div class="the-noi-dung">
+                    <h3>1. Sơ đồ chọn ghế khoang máy bay</h3>
+                    <div class="chu-thich-ghe">
+                        <span><i class="mau-ghe-ngoi mau-ghe-ngoi-trong"></i> Ghế trống</span>
+                        <span><i class="mau-ghe-ngoi mau-ghe-ngoi-thuong-gia"></i> Thương gia (+800.000đ)</span>
+                        <span><i class="mau-ghe-ngoi mau-ghe-ngoi-dang-chon"></i> Đang chọn</span>
+                        <span><i class="mau-ghe-ngoi mau-ghe-ngoi-da-dat"></i> Đã đặt / Đang giữ</span>
+                    </div>
+                    <div class="khoang-may-bay">
+                        <div class="buong-lai">BUỒNG LÁI</div>
+                        <div id="seatMapContainer" class="so-do-ghe"></div>
+                    </div>
+                </div>
+
+                <div class="the-noi-dung">
+                    <h3>2. Thông tin hành khách & Thanh toán</h3>
+                    <div id="selectedFlightSummary" class="hop-tom-tat"></div>
+
+                    <form id="bookingForm" onsubmit="App.handleCompleteBooking(event)">
+                        <div class="hang-nhap-lieu">
+                            <div class="nhom-nhap-lieu">
+                                <label>Họ tên hành khách *</label>
+                                <input type="text" id="paxName" value="Hồ Văn Đức" required>
+                            </div>
+                            <div class="nhom-nhap-lieu">
+                                <label>Số CCCD / Hộ chiếu *</label>
+                                <input type="text" id="paxCccd" value="079205001234" required>
+                            </div>
+                        </div>
+                        <div class="hang-nhap-lieu">
+                            <div class="nhom-nhap-lieu">
+                                <label>Ngày sinh *</label>
+                                <input type="date" id="paxDob" value="2005-06-21" required>
+                            </div>
+                            <div class="nhom-nhap-lieu">
+                                <label>Giới tính</label>
+                                <select id="paxGender">
+                                    <option value="Nam">Nam</option>
+                                    <option value="Nữ">Nữ</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="hop-ma-giam-gia">
+                            <label>Mã khuyến mãi (Thử: <code>SKY500</code>, <code>BAYVUI20</code>, hoặc mã hết hạn <code>TET2025</code>)</label>
+                            <div class="nhom-nhap-ma-giam">
+                                <input type="text" id="promoCodeInput" placeholder="Nhập mã giảm giá...">
+                                <button type="button" class="nut nut-vien" onclick="App.applyPromoCode()">Áp dụng</button>
+                            </div>
+                            <small id="promoMessage" class="chu-thich-nho"></small>
+                        </div>
+
+                        <div class="nhom-nhap-lieu">
+                            <label>Phương thức thanh toán trực tuyến</label>
+                            <select id="paymentMethod">
+                                <option value="VNPAY_QR">Cổng thanh toán VNPay QR</option>
+                                <option value="MOMO">Ví điện tử MoMo</option>
+                                <option value="VISA_MASTER">Thẻ quốc tế Visa / MasterCard</option>
+                            </select>
+                        </div>
+
+                        <div class="bang-tinh-tien" id="priceBreakdown"></div>
+
+                        <div class="nhom-nut-dat-ve">
+                            <button type="submit" class="nut nut-chinh nut-rong-100 nut-lon">
+                                Thanh toán toàn bộ & Phát hành vé điện tử
+                            </button>
+                            <button type="button" class="nut nut-vien nut-rong-100" onclick="App.handleCreatePendingBooking()">
+                                Giữ chỗ & Chờ chuyển khoản (Tự động hủy sau 15 phút)
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. MÀN HÌNH VÉ CỦA TÔI & HỒ SƠ -->
+        <!-- ==================== PHẦN 3: MÀN HÌNH VÉ CỦA TÔI & THÔNG TIN CÁ NHÂN ==================== -->
+        <section id="view-my-tickets" class="man-hinh">
+            <div class="bo-cuc-hai-cot">
+                <div class="the-noi-dung">
+                    <h3>Hồ sơ cá nhân</h3>
+                    <form id="profileForm" class="cach-tren-12" onsubmit="App.handleUpdateProfile(event)">
+                        <div class="nhom-nhap-lieu">
+                            <label>Mã khách hàng</label>
+                            <input type="text" id="profMaKH" disabled>
+                        </div>
+                        <div class="nhom-nhap-lieu">
+                            <label>Họ và tên</label>
+                            <input type="text" id="profHoTen" required>
+                        </div>
+                        <div class="nhom-nhap-lieu">
+                            <label>Số điện thoại</label>
+                            <input type="text" id="profSDT" required>
+                        </div>
+                        <div class="nhom-nhap-lieu">
+                            <label>Địa chỉ</label>
+                            <input type="text" id="profDiaChi">
+                        </div>
+                        <button type="submit" class="nut nut-chinh">Cập nhật hồ sơ</button>
+                    </form>
+                </div>
+
+                <div class="the-noi-dung">
+                    <h3>Lịch sử đặt chỗ & Vé điện tử</h3>
+                    <div id="myBookingsList" class="cach-tren-12"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. MÀN HÌNH NHÂN VIÊN HỖ TRỢ -->
+        <!-- ==================== PHẦN 4: MÀN HÌNH NHÂN VIÊN HỖ TRỢ KHÁCH HÀNG ==================== -->
+        <section id="view-support" class="man-hinh">
+            <div class="the-noi-dung">
+                <div class="tieu-de-khu-vuc">
+                    <h3>Theo dõi trạng thái đơn đặt chỗ & Thanh toán</h3>
+                    <input type="text" id="supportSearchInput" class="o-tim-nhanh" placeholder="Tra cứu mã đặt chỗ / vé..." oninput="App.renderSupportDashboard()">
+                </div>
+                <div class="khung-bang-cuon">
+                    <table class="bang-du-lieu">
+                        <thead>
+                            <tr>
+                                <th>Mã PNR / Vé</th>
+                                <th>Hành khách</th>
+                                <th>Chuyến bay / Ghế</th>
+                                <th>Tổng tiền</th>
+                                <th>Trạng thái thanh toán</th>
+                                <th>Quyền xử lý</th>
+                            </tr>
+                        </thead>
+                        <tbody id="supportBookingsBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="the-noi-dung cach-tren-20">
+                <h3>Tiếp nhận & Xử lý Đổi vé / Hủy vé / Hoàn tiền</h3>
+                <div class="khung-bang-cuon cach-tren-12">
+                    <table class="bang-du-lieu">
+                        <thead>
+                            <tr>
+                                <th>Mã Đổi/Trả</th>
+                                <th>Mã Vé / PNR</th>
+                                <th>Loại yêu cầu</th>
+                                <th>Lý do khách gửi</th>
+                                <th>Số tiền hoàn</th>
+                                <th>Trạng thái</th>
+                                <th>Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody id="supportRequestsBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="the-noi-dung cach-tren-20">
+                <h3>Kiểm duyệt đánh giá chuyến bay từ khách hàng</h3>
+                <div id="reviewModerationList" class="cach-tren-12"></div>
+            </div>
+        </section>
+
+        <!-- 5. MÀN HÌNH QUẢN TRỊ VIÊN -->
+        <!-- ==================== PHẦN 5: MÀN HÌNH QUẢN TRỊ VIÊN (ADMIN) ==================== -->
+        <section id="view-admin" class="man-hinh">
+            <div class="luoi-thong-ke" id="adminStatsGrid"></div>
+
+            <div class="bo-cuc-hai-cot cach-tren-20">
+                <div class="the-noi-dung">
+                    <h3>Quản lý Chuyến bay</h3>
+                    <form class="bieu-mau-luoi" onsubmit="App.handleAdminAddFlight(event)">
+                        <input type="text" id="newMaCB" placeholder="Mã CB (VD: VN250)" required>
+                        <select id="newMaHang">
+                            <option value="VNA">Vietnam Airlines</option>
+                            <option value="VJC">Vietjet Air</option>
+                            <option value="VTA">Vietravel Airlines</option>
+                        </select>
+                        <select id="newSBDi">
+                            <option value="SGN">SGN</option>
+                            <option value="HAN">HAN</option>
+                            <option value="DAD">DAD</option>
+                            <option value="PQC">PQC</option>
+                        </select>
+                        <select id="newSBDen">
+                            <option value="HAN">HAN</option>
+                            <option value="SGN">SGN</option>
+                            <option value="DAD">DAD</option>
+                            <option value="PQC">PQC</option>
+                        </select>
+                        <input type="datetime-local" id="newKhoiHanh" value="2026-12-16T09:00" required>
+                        <input type="number" id="newGiaVe" placeholder="Giá vé (VNĐ)" value="1500000" required>
+                        <button type="submit" class="nut nut-chinh">Thêm chuyến bay</button>
+                    </form>
+                    <div class="khung-bang-cuon cach-tren-12">
+                        <table class="bang-du-lieu">
+                            <thead>
+                                <tr><th>Mã CB</th><th>Hãng</th><th>Hành trình</th><th>Giá vé</th><th>Xóa</th></tr>
+                            </thead>
+                            <tbody id="adminFlightsBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="the-noi-dung">
+                    <h3>Quản lý Mã giảm giá & Phân quyền</h3>
+                    <form class="bieu-mau-luoi" onsubmit="App.handleAdminAddPromo(event)">
+                        <input type="text" id="newMaGG" placeholder="Mã (VD: STU2026)" required>
+                        <input type="text" id="newTenMa" placeholder="Tên chương trình" required>
+                        <input type="number" id="newGiaTriGiam" placeholder="Số tiền giảm" value="250000" required>
+                        <input type="date" id="newNgayHetHan" value="2026-12-31" required>
+                        <button type="submit" class="nut nut-chinh">Tạo mã giảm giá</button>
+                    </form>
+                    <div id="adminPromoList" class="cach-tren-12"></div>
+
+                    <h4 class="cach-tren-20">Danh sách Tài khoản & Phân quyền</h4>
+                    <div class="khung-bang-cuon cach-tren-12">
+                        <table class="bang-du-lieu">
+                            <thead>
+                                <tr><th>Email</th><th>Vai trò</th><th>Trạng thái</th><th>Hành động</th></tr>
+                            </thead>
+                            <tbody id="adminUsersBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="the-noi-dung cach-tren-20">
+                <h3>Nhật ký hoạt động hệ thống</h3>
+                <div id="systemLogsList" class="khung-nhat-ky cach-tren-12"></div>
+            </div>
+        </section>
+    </main>
+
+    <!-- NÚT & NGĂN KÉO SOI JWT / JSON API -->
+    <button class="nut-soi-api" onclick="App.toggleInspector()">
+        { } JWT & JSON API Inspector
+    </button>
+
+    <aside id="inspectorDrawer" class="ngan-keo-api an">
+        <div class="dau-ngan-keo-api">
+            <strong>JWT Token & RESTful JSON Log</strong>
+            <button class="nut nut-nho nut-vien" onclick="App.toggleInspector()">Đóng ✕</button>
+        </div>
+        <div class="than-ngan-keo-api">
+            <h4>1. Bearer JWT Token hiện hành</h4>
+            <pre id="jwtRawBox" class="khoi-ma-json"></pre>
+            <h4>2. Giải mã JWT Payload (Claims)</h4>
+            <pre id="jwtClaimsBox" class="khoi-ma-json"></pre>
+            <h4>3. Nhật ký JSON Request / Response</h4>
+            <pre id="jsonLogBox" class="khoi-ma-json"></pre>
+        </div>
+    </aside>
+
+    <!-- HỘP THOẠI ĐĂNG NHẬP / ĐĂNG KÝ OTP -->
+    <!-- ==================== PHẦN 7: HỘP THOẠI ĐĂNG NHẬP / ĐĂNG KÝ / THAO TÁC ==================== -->
+    <div id="authModal" class="hop-thoai-nen an">
+        <div class="khung-hop-thoai">
+            <div class="dau-hop-thoai">
+                <h3 id="authModalTitle">Đăng nhập</h3>
+                <button class="nut-dong-hop" onclick="App.closeModal('authModal')">✕</button>
+            </div>
+            <div id="authModalBody"></div>
+        </div>
+    </div>
+
+    <!-- HỘP THOẠI CHI TIẾT VÉ / ĐỔI HỦY / ĐÁNH GIÁ -->
+    <div id="actionModal" class="hop-thoai-nen an">
+        <div class="khung-hop-thoai">
+            <div class="dau-hop-thoai">
+                <h3 id="actionModalTitle">Chi tiết</h3>
+                <button class="nut-dong-hop" onclick="App.closeModal('actionModal')">✕</button>
+            </div>
+            <div id="actionModalBody"></div>
+        </div>
+    </div>
+
+    <!-- VÙNG HIỂN THỊ THÔNG BÁO NỔI -->
+    <div id="toastContainer" class="vung-thong-bao"></div>
+
+    <script src="frontend/js/api.js"></script>
+    <script src="frontend/js/app.js"></script>
+</body>
+</html>
