@@ -494,6 +494,37 @@ const App = (() => {
         el.textContent = `${m}:${s}`;
     }
 
+    function formatRemainingTime(expiresAt) {
+        if (!expiresAt) return "15:00";
+        const diffMs = Math.max(0, Number(expiresAt) - Date.now());
+        const totalSec = Math.ceil(diffMs / 1000);
+        const m = String(Math.floor(totalSec / 60)).padStart(2, "0");
+        const s = String(totalSec % 60).padStart(2, "0");
+        return `${m}:${s}`;
+    }
+
+    function updatePendingCountdowns() {
+        const els = document.querySelectorAll("[data-pending-countdown]");
+        if (!els.length) return;
+        let hasExpired = false;
+        els.forEach(el => {
+            const exp = Number(el.getAttribute("data-expires-at") || 0);
+            if (!exp) return;
+            const diffMs = exp - Date.now();
+            if (diffMs <= 0) {
+                el.textContent = "00:00";
+                hasExpired = true;
+            } else {
+                el.textContent = formatRemainingTime(exp);
+            }
+        });
+        if (hasExpired) {
+            checkExpiredBookings();
+            if (currentView === "my-tickets") renderMyTickets();
+            if (currentView === "support") renderSupportDashboard();
+        }
+    }
+
     function startHoldTimer(seconds = 900) {
         stopHoldTimer();
         holdSecondsLeft = seconds;
@@ -515,7 +546,7 @@ const App = (() => {
     }
 
     function simulateTimerExpire() {
-        if (!selectedFlight) return;
+        if (!selectedFlight || !selectedSeat) return;
         startHoldTimer(3);
         showToast("Đã rút ngắn thời gian giữ ghế xuống còn 3 giây để kiểm thử tự động nhả ghế!");
     }
@@ -551,7 +582,7 @@ const App = (() => {
 
         renderSeatMap();
         updatePriceBreakdown();
-        startHoldTimer(900);
+        stopHoldTimer();
         navigate("booking");
     }
 
@@ -587,7 +618,11 @@ const App = (() => {
         selectedSeat = code;
         renderSeatMap();
         updatePriceBreakdown();
-        if (!holdInterval) startHoldTimer(900);
+        if (selectedSeat) {
+            if (!holdInterval) startHoldTimer(900);
+        } else {
+            stopHoldTimer();
+        }
     }
 
     function computeBookingAmounts() {
@@ -760,6 +795,12 @@ const App = (() => {
                         <div>Hành khách: <strong>${b.hanhKhach}</strong> • Ghế: <strong>${b.soGhe}</strong> (${b.hangGhe === "THUONG_GIA" ? "Thương gia" : "Phổ thông"})</div>
                         <div>Tổng tiền: <strong class="mau-chu-tong-tien-ve">${dinhDangTien(b.tongTien)}</strong> • Ngày đặt: ${b.ngayDat || ""}</div>
                     </div>
+                    ${b.trangThai === "CHO_THANH_TOAN" ? `
+                        <div style="margin-top:10px;padding:8px 12px;background:#fffbeb;border:1px solid #f59e0b;border-radius:8px;color:#b45309;font-size:13.5px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                            <span>⏳ Thời gian giữ chỗ còn lại: <strong data-pending-countdown="${b.maDatCho}" data-expires-at="${b.expiresAt || ""}" style="font-size:15px;font-variant-numeric:tabular-nums;color:#d97706;">${formatRemainingTime(b.expiresAt)}</strong></span>
+                            <span style="font-size:12px;color:#92400e;">Tự động hủy &amp; nhả ghế khi về 00:00</span>
+                        </div>
+                    ` : ""}
                     <div class="cach-tren-12" style="display:flex;gap:8px;flex-wrap:wrap">
                         ${b.trangThai === "CHO_THANH_TOAN" ? `
                             <button class="nut nut-chinh nut-nho" onclick="App.payPendingBooking('${b.maDatCho}')">Thanh toán ngay</button>
@@ -818,6 +859,10 @@ const App = (() => {
         if (!bk) return;
         bk.expiresAt = Date.now() + 3000;
         SkyBookAPI.saveDB(db);
+        document.querySelectorAll(`[data-pending-countdown="${maDatCho}"]`).forEach(el => {
+            el.setAttribute("data-expires-at", String(bk.expiresAt));
+            el.textContent = "00:03";
+        });
         showToast(`Đơn ${maDatCho} sẽ hết hạn sau 3 giây để kiểm thử tự động hủy & nhả ghế...`);
         setTimeout(() => {
             checkExpiredBookings();
@@ -952,7 +997,7 @@ const App = (() => {
                     <td>${b.hanhKhach}<br><small class="mau-chu-bang-ho-tro">${b.cccd || ""}</small></td>
                     <td>${b.maCB} / Ghế <strong>${b.soGhe}</strong></td>
                     <td>${dinhDangTien(b.tongTien)}</td>
-                    <td>${formatStatusBadge(b.trangThai)}</td>
+                    <td>${formatStatusBadge(b.trangThai)}${b.trangThai === "CHO_THANH_TOAN" && b.expiresAt ? `<div style="font-size:12px;color:#d97706;margin-top:4px;">Còn lại: <strong data-pending-countdown="${b.maDatCho}" data-expires-at="${b.expiresAt}">${formatRemainingTime(b.expiresAt)}</strong></div>` : ""}</td>
                     <td>
                         ${b.trangThai === "CHO_THANH_TOAN"
                             ? `<button class="nut nut-chinh nut-nho" onclick="App.supportConfirmPayment('${b.maDatCho}')">Xác nhận thu tiền</button>`
@@ -1250,7 +1295,10 @@ const App = (() => {
         filterAndRenderFlights();
         refreshInspector();
         if (expiryCheckInterval) clearInterval(expiryCheckInterval);
-        expiryCheckInterval = setInterval(checkExpiredBookings, 5000);
+        expiryCheckInterval = setInterval(() => {
+            checkExpiredBookings();
+            updatePendingCountdowns();
+        }, 1000);
     }
 
     return {
