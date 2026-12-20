@@ -2,8 +2,9 @@ const App = (() => {
     let currentUser = null;
     let currentView = "search";
     let selectedFlight = null;
-    let selectedSeat = null;
+    let selectedSeats = [];
     let appliedPromo = null;
+    let appliedSearchFilter = { from: "SGN", to: "", date: "", airline: "ALL" };
     let holdSecondsLeft = 900;
     let holdInterval = null;
     let expiryCheckInterval = null;
@@ -402,7 +403,17 @@ const App = (() => {
     /* ==================== 1. TÌM CHUYẾN BAY ==================== */
     function handleSearchFlights(e) {
         if (e && e.preventDefault) e.preventDefault();
-        filterAndRenderFlights();
+        appliedSearchFilter = {
+            from: document.getElementById("fromAirport")?.value || "",
+            to: document.getElementById("toAirport")?.value || "",
+            date: document.getElementById("flightDate")?.value || "",
+            airline: document.getElementById("airlineFilter")?.value || "ALL"
+        };
+        const count = filterAndRenderFlights();
+        showToast(
+            count > 0 ? `Đã tìm thấy ${count} chuyến bay phù hợp!` : "Không tìm thấy chuyến bay phù hợp với điều kiện lọc.",
+            count === 0
+        );
     }
 
     function getTicketBgStyle(maSBDen) {
@@ -415,17 +426,16 @@ const App = (() => {
     function filterAndRenderFlights() {
         const listEl = document.getElementById("flightList");
         const titleEl = document.getElementById("flightResultTitle");
-        if (!listEl) return;
+        if (!listEl) return 0;
 
         const db = SkyBookAPI.getDB();
-        const from = document.getElementById("fromAirport")?.value || "";
-        const to = document.getElementById("toAirport")?.value || "";
-        const airline = document.getElementById("airlineFilter")?.value || "ALL";
+        const { from, to, date, airline } = appliedSearchFilter;
         const sortBy = document.getElementById("sortFlights")?.value || "PRICE_ASC";
 
         let list = db.flights.filter(f =>
             (!from || f.maSBDi === from) &&
             (!to || f.maSBDen === to) &&
+            (!date || (f.thoiGianKhoiHanh || "").startsWith(date)) &&
             (airline === "ALL" || f.maHang === airline)
         );
 
@@ -438,8 +448,8 @@ const App = (() => {
         }
 
         if (!list.length) {
-            listEl.innerHTML = `<div class="the-noi-dung"><p class="mau-chu-khong-co-chuyen-bay">Không tìm thấy chuyến bay phù hợp với điều kiện lọc. Hãy thử chọn "Tất cả điểm đến".</p></div>`;
-            return;
+            listEl.innerHTML = `<div class="the-noi-dung"><p class="mau-chu-khong-co-chuyen-bay">Không tìm thấy chuyến bay phù hợp với điều kiện lọc. Hãy thử chọn "Tất cả điểm đến" hoặc đổi ngày khởi hành rồi bấm "Tìm chuyến bay".</p></div>`;
+            return 0;
         }
 
         listEl.innerHTML = list.map(f => {
@@ -448,12 +458,19 @@ const App = (() => {
             const gioDi = (f.thoiGianKhoiHanh || "").split("T")[1] || f.thoiGianKhoiHanh;
             const gioDen = (f.thoiGianHaCanh || "").split("T")[1] || f.thoiGianHaCanh;
             const ngayDi = (f.thoiGianKhoiHanh || "").split("T")[0] || "";
+            const flightReviews = (db.reviews || []).filter(r => r.maCB === f.maCB && r.trangThai !== "BI_AN");
+            const avgStar = flightReviews.length
+                ? (flightReviews.reduce((sum, r) => sum + Number(r.soSao || 0), 0) / flightReviews.length).toFixed(1)
+                : null;
             return `
                 <div class="the-chuyen-bay co-anh-nen" style="${getTicketBgStyle(f.maSBDen)}">
                     <div>
                         <span class="nhan-hang-bay">${db.airlines[f.maHang] || f.maHang}</span>
                         <div><strong>${f.maCB}</strong> • <small>Ngày ${ngayDi}</small></div>
                         <small>Còn ${remain}/24 ghế trống</small>
+                        <div style="margin-top:4px;font-size:12.5px;color:#d97706;">
+                            ${avgStar ? `★ ${avgStar}/5 (${flightReviews.length} đánh giá)` : `<span style="color:#64748b;">Chưa có đánh giá</span>`}
+                        </div>
                     </div>
                     <div class="tuyen-bay">
                         <div>
@@ -468,12 +485,55 @@ const App = (() => {
                     </div>
                     <div class="khung-gia-ve">
                         <span class="mau-chu-gia-ve">${dinhDangTien(f.giaVe)}</span>
-                        <div>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+                            <button type="button" class="nut nut-vien nut-nho" onclick="App.viewFlightReviews('${f.maCB}')">Xem đánh giá (${flightReviews.length})</button>
                             <button class="nut nut-chinh" onclick="App.startBooking('${f.maCB}')">Chọn chuyến & Đặt ghế</button>
                         </div>
                     </div>
                 </div>`;
         }).join("");
+        return list.length;
+    }
+
+    function viewFlightReviews(maCB) {
+        const db = SkyBookAPI.getDB();
+        const fl = db.flights.find(f => f.maCB === maCB);
+        const reviews = (db.reviews || []).filter(r => r.maCB === maCB && r.trangThai !== "BI_AN");
+        const avg = reviews.length
+            ? (reviews.reduce((sum, r) => sum + Number(r.soSao || 0), 0) / reviews.length).toFixed(1)
+            : null;
+        const titleEl = document.getElementById("actionModalTitle");
+        const bodyEl = document.getElementById("actionModalBody");
+        if (!titleEl || !bodyEl) return;
+
+        titleEl.textContent = `Đánh giá chuyến bay ${maCB}${fl ? ` (${fl.maSBDi} ➔ ${fl.maSBDen})` : ""}`;
+        const summaryHtml = reviews.length
+            ? `<div style="padding:10px 12px;background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                    <strong style="color:#b45309;font-size:15px;">★ ${avg} / 5.0</strong>
+                    <span style="font-size:13px;color:#92400e;">Tổng cộng ${reviews.length} đánh giá từ khách hàng</span>
+               </div>`
+            : "";
+
+        const itemsHtml = reviews.length
+            ? reviews.map(r => {
+                const acc = (db.accounts || []).find(a => a.maKH === r.maKH || a.maTK === r.maKH);
+                const author = r.tenKH || (acc ? acc.hoTen : (r.maKH || "Khách hàng"));
+                const sNum = Math.min(5, Math.max(1, Number(r.soSao || 5)));
+                const stars = "★".repeat(sNum) + "☆".repeat(5 - sNum);
+                return `
+                    <div style="padding:10px 12px;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:8px;background:#f8fafc;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;gap:8px;">
+                            <strong>${author}</strong>
+                            <span style="color:#f59e0b;letter-spacing:1px;">${stars}</span>
+                        </div>
+                        <div style="font-size:14px;color:#334155;">${r.noiDung || ""}</div>
+                        ${r.ngayDG ? `<div style="font-size:12px;color:#94a3b8;margin-top:4px;">${r.ngayDG}</div>` : ""}
+                    </div>`;
+            }).join("")
+            : `<p style="text-align:center;color:#64748b;padding:16px 0;">Chưa có đánh giá nào cho chuyến bay này. Khách hàng đã thanh toán vé có thể gửi đánh giá trong mục <strong>Vé của tôi</strong>.</p>`;
+
+        bodyEl.innerHTML = summaryHtml + `<div style="max-height:340px;overflow-y:auto;">${itemsHtml}</div>`;
+        document.getElementById("actionModal").classList.remove("an");
     }
 
     /* ==================== 2. CHỌN GHẾ & THANH TOÁN ==================== */
@@ -537,8 +597,8 @@ const App = (() => {
             updateCountdownDisplay();
             if (holdSecondsLeft <= 0) {
                 stopHoldTimer();
-                const released = selectedSeat;
-                selectedSeat = null;
+                const released = selectedSeats.join(", ");
+                selectedSeats = [];
                 showToast(`Đã hết thời gian giữ ghế${released ? " " + released : ""}! Hệ thống tự động nhả ghế về trạng thái trống.`, true);
                 navigate("search");
             }
@@ -546,7 +606,7 @@ const App = (() => {
     }
 
     function simulateTimerExpire() {
-        if (!selectedFlight || !selectedSeat) return;
+        if (!selectedFlight || !selectedSeats.length) return;
         startHoldTimer(3);
         showToast("Đã rút ngắn thời gian giữ ghế xuống còn 3 giây để kiểm thử tự động nhả ghế!");
     }
@@ -561,7 +621,7 @@ const App = (() => {
         selectedFlight = db.flights.find(f => f.maCB === maCB);
         if (!selectedFlight) return;
 
-        selectedSeat = null;
+        selectedSeats = [];
         appliedPromo = null;
 
         const promoInput = document.getElementById("promoCodeInput");
@@ -601,7 +661,7 @@ const App = (() => {
                 const code = `${row}${col}`;
                 const isOccupied = occupied.includes(code);
                 const isBiz = row === 1;
-                const isSelected = selectedSeat === code;
+                const isSelected = selectedSeats.includes(code);
                 const classes = [
                     "nut-ghe-ngoi",
                     isOccupied ? "ghe-da-dat" : "ghe-trong",
@@ -615,10 +675,15 @@ const App = (() => {
     }
 
     function selectSeat(code) {
-        selectedSeat = code;
+        const idx = selectedSeats.indexOf(code);
+        if (idx >= 0) {
+            selectedSeats.splice(idx, 1);
+        } else {
+            selectedSeats.push(code);
+        }
         renderSeatMap();
         updatePriceBreakdown();
-        if (selectedSeat) {
+        if (selectedSeats.length > 0) {
             if (!holdInterval) startHoldTimer(900);
         } else {
             stopHoldTimer();
@@ -626,10 +691,13 @@ const App = (() => {
     }
 
     function computeBookingAmounts() {
-        if (!selectedFlight) return { base: 0, surcharge: 0, discount: 0, total: 0, isBiz: false };
-        const isBiz = Boolean(selectedSeat && selectedSeat.startsWith("1"));
-        const base = selectedFlight.giaVe;
-        const surcharge = isBiz ? PHU_THU_THUONG_GIA : 0;
+        if (!selectedFlight || !selectedSeats.length) {
+            return { count: 0, bizCount: 0, base: 0, surcharge: 0, discount: 0, total: 0 };
+        }
+        const count = selectedSeats.length;
+        const bizCount = selectedSeats.filter(s => s.startsWith("1")).length;
+        const base = selectedFlight.giaVe * count;
+        const surcharge = bizCount * PHU_THU_THUONG_GIA;
         const subtotal = base + surcharge;
         let discount = 0;
         if (appliedPromo) {
@@ -637,24 +705,26 @@ const App = (() => {
                 ? Math.round(subtotal * appliedPromo.giaTriGiam / 100)
                 : appliedPromo.giaTriGiam;
         }
+        discount = Math.min(subtotal, Math.max(0, discount));
         const total = Math.max(0, subtotal - discount);
-        return { base, surcharge, discount, total, isBiz };
+        return { count, bizCount, base, surcharge, discount, total };
     }
 
     function updatePriceBreakdown() {
         const box = document.getElementById("priceBreakdown");
         if (!box || !selectedFlight) return;
-        if (!selectedSeat) {
-            box.innerHTML = `<p class="mau-chu-nhac-chon-ghe">Vui lòng chọn 1 ghế trống trên sơ đồ khoang máy bay để tính tổng tiền.</p>`;
+        if (!selectedSeats.length) {
+            box.innerHTML = `<p class="mau-chu-nhac-chon-ghe">Vui lòng chọn ít nhất 1 ghế trống trên sơ đồ khoang máy bay để tính tổng tiền (bấm nhiều ghế để đặt nhiều vé cùng lúc).</p>`;
             return;
         }
-        const { base, surcharge, discount, total, isBiz } = computeBookingAmounts();
+        const { count, bizCount, base, surcharge, discount, total } = computeBookingAmounts();
+        const seatLabels = selectedSeats.map(s => `${s} (${s.startsWith("1") ? "Thương gia" : "Phổ thông"})`).join(", ");
         box.innerHTML = `
-            <div class="dong-gia"><span>Ghế đã chọn:</span><strong>${selectedSeat} (${isBiz ? "Thương gia" : "Phổ thông"})</strong></div>
-            <div class="dong-gia"><span>Giá vé cơ bản:</span><span>${dinhDangTien(base)}</span></div>
-            ${surcharge ? `<div class="dong-gia"><span>Phụ thu hạng Thương gia:</span><span>+${dinhDangTien(surcharge)}</span></div>` : ""}
+            <div class="dong-gia"><span>Ghế đã chọn (${count} vé):</span><strong>${seatLabels}</strong></div>
+            <div class="dong-gia"><span>Giá vé cơ bản (${count} × ${dinhDangTien(selectedFlight.giaVe)}):</span><span>${dinhDangTien(base)}</span></div>
+            ${surcharge ? `<div class="dong-gia"><span>Phụ thu hạng Thương gia (${bizCount} ghế):</span><span>+${dinhDangTien(surcharge)}</span></div>` : ""}
             ${discount ? `<div class="dong-gia mau-chu-tien-giam-gia"><span>Giảm giá (${appliedPromo.maGG}):</span><span>-${dinhDangTien(discount)}</span></div>` : ""}
-            <div class="dong-gia tong-cong"><span>Tổng thanh toán:</span><span>${dinhDangTien(total)}</span></div>`;
+            <div class="dong-gia tong-cong"><span>Tổng thanh toán (${count} vé):</span><span>${dinhDangTien(total)}</span></div>`;
     }
 
     function applyPromoCode() {
@@ -690,8 +760,8 @@ const App = (() => {
             openAuthModal("login");
             return;
         }
-        if (!selectedFlight || !selectedSeat) {
-            showToast("Vui lòng chọn 1 ghế trống trên sơ đồ trước khi tiếp tục!", true);
+        if (!selectedFlight || !selectedSeats.length) {
+            showToast("Vui lòng chọn ít nhất 1 ghế trống trên sơ đồ trước khi tiếp tục!", true);
             return;
         }
         const paxName = (document.getElementById("paxName")?.value || "").trim();
@@ -703,47 +773,83 @@ const App = (() => {
 
         const db = SkyBookAPI.getDB();
         if (!db.occupiedSeats[selectedFlight.maCB]) db.occupiedSeats[selectedFlight.maCB] = [];
-        if (db.occupiedSeats[selectedFlight.maCB].includes(selectedSeat)) {
-            showToast(`Ghế ${selectedSeat} vừa có người khác đặt, vui lòng chọn ghế khác!`, true);
+        const conflictSeats = selectedSeats.filter(s => db.occupiedSeats[selectedFlight.maCB].includes(s));
+        if (conflictSeats.length) {
+            showToast(`Ghế ${conflictSeats.join(", ")} vừa có người khác đặt, vui lòng chọn ghế khác!`, true);
+            selectedSeats = selectedSeats.filter(s => !conflictSeats.includes(s));
             renderSeatMap();
+            updatePriceBreakdown();
             return;
         }
 
-        const { total, isBiz } = computeBookingAmounts();
+        const { discount, total } = computeBookingAmounts();
         const method = document.getElementById("paymentMethod")?.value || "VNPAY_QR";
-        const maDatCho = "SB" + Math.floor(100000 + Math.random() * 900000);
-        const maVe = isPending ? null : ("VE" + Math.floor(1000000 + Math.random() * 9000000));
+        const seatsToBook = [...selectedSeats];
+        const nowStr = new Date().toLocaleString("vi-VN");
+        const expAt = isPending ? (Date.now() + 15 * 60 * 1000) : null;
+        const createdBookings = [];
+        let remainingDiscount = discount;
 
-        const record = {
-            maDatCho,
-            maVe,
-            maKH: currentUser.maKH || currentUser.maTK,
-            maCB: selectedFlight.maCB,
-            soGhe: selectedSeat,
-            hangGhe: isBiz ? "THUONG_GIA" : "PHO_THONG",
-            hanhKhach: paxName,
-            cccd: paxCccd,
-            tongTien: total,
-            phuongThuc: isPending ? "CHO_CHUYEN_KHOAN" : method,
-            trangThai: isPending ? "CHO_THANH_TOAN" : "DA_THANH_TOAN",
-            expiresAt: isPending ? (Date.now() + 15 * 60 * 1000) : null,
-            ngayDat: new Date().toLocaleString("vi-VN")
-        };
+        seatsToBook.forEach((seatCode, idx) => {
+            const isBiz = seatCode.startsWith("1");
+            const seatSub = selectedFlight.giaVe + (isBiz ? PHU_THU_THUONG_GIA : 0);
+            const seatDiscount = idx === seatsToBook.length - 1
+                ? Math.min(seatSub, remainingDiscount)
+                : Math.min(seatSub, Math.floor(discount / seatsToBook.length));
+            remainingDiscount = Math.max(0, remainingDiscount - seatDiscount);
+            const seatTotal = Math.max(0, seatSub - seatDiscount);
 
-        db.bookings.unshift(record);
-        db.occupiedSeats[selectedFlight.maCB].push(selectedSeat);
+            const maDatCho = "SB" + Math.floor(100000 + Math.random() * 899900 + idx);
+            const maVe = isPending ? null : ("VE" + Math.floor(1000000 + Math.random() * 8999000 + idx));
+
+            const record = {
+                maDatCho,
+                maVe,
+                maKH: currentUser.maKH || currentUser.maTK,
+                maCB: selectedFlight.maCB,
+                soGhe: seatCode,
+                hangGhe: isBiz ? "THUONG_GIA" : "PHO_THONG",
+                hanhKhach: paxName,
+                cccd: paxCccd,
+                tongTien: seatTotal,
+                phuongThuc: isPending ? "CHO_CHUYEN_KHOAN" : method,
+                trangThai: isPending ? "CHO_THANH_TOAN" : "DA_THANH_TOAN",
+                expiresAt: expAt,
+                ngayDat: nowStr
+            };
+
+            db.bookings.unshift(record);
+            db.occupiedSeats[selectedFlight.maCB].push(seatCode);
+            createdBookings.push(record);
+        });
+
         SkyBookAPI.saveDB(db);
-        SkyBookAPI.pushLog("POST", "/bookings", { maCB: selectedFlight.maCB, soGhe: selectedSeat, mode: isPending ? "HOLD_15M" : method }, { maDatCho, maVe, tongTien: total });
-        addSystemLog(isPending ? "HOLD_BOOKING" : "PAID_BOOKING", `Tạo đơn ${maDatCho} - Chuyến ${selectedFlight.maCB} ghế ${selectedSeat}`);
+        SkyBookAPI.pushLog(
+            "POST",
+            "/bookings",
+            { maCB: selectedFlight.maCB, soGhe: seatsToBook, soLuongVe: seatsToBook.length, mode: isPending ? "HOLD_15M" : method },
+            { soLuongVe: createdBookings.length, maDatCho: createdBookings.map(x => x.maDatCho), maVe: createdBookings.map(x => x.maVe), tongTien: total }
+        );
+        addSystemLog(
+            isPending ? "HOLD_BOOKING" : "PAID_BOOKING",
+            `Tạo ${createdBookings.length} vé (${seatsToBook.join(", ")}) - Chuyến ${selectedFlight.maCB}`
+        );
 
         stopHoldTimer();
-        selectedSeat = null;
+        selectedSeats = [];
         appliedPromo = null;
         refreshInspector();
         navigate("my-tickets");
-        showToast(isPending
-            ? `Đã giữ chỗ ${maDatCho} trong 15 phút! Vui lòng hoàn tất thanh toán trước khi hết hạn.`
-            : `Thanh toán thành công! Đã phát hành vé điện tử ${maVe}.`);
+        const first = createdBookings[0];
+        if (createdBookings.length === 1) {
+            showToast(isPending
+                ? `Đã giữ chỗ ${first.maDatCho} trong 15 phút! Vui lòng hoàn tất thanh toán trước khi hết hạn.`
+                : `Thanh toán thành công! Đã phát hành vé điện tử ${first.maVe}.`);
+        } else {
+            showToast(isPending
+                ? `Đã giữ chỗ ${createdBookings.length} vé (ghế ${seatsToBook.join(", ")}) trong 15 phút! Vui lòng hoàn tất thanh toán trước khi hết hạn.`
+                : `Thanh toán thành công ${createdBookings.length} vé (ghế ${seatsToBook.join(", ")})!`);
+        }
     }
 
     function handleCompleteBooking(e) {
@@ -967,13 +1073,16 @@ const App = (() => {
         db.reviews.unshift({
             maDG: Date.now(),
             maKH: currentUser.maKH || currentUser.maTK,
+            tenKH: currentUser.hoTen || currentUser.email,
             maCB,
             soSao,
             noiDung,
+            ngayDG: new Date().toLocaleString("vi-VN"),
             trangThai: "CONG_KHAI"
         });
         SkyBookAPI.saveDB(db);
         addSystemLog("NEW_REVIEW", `Đánh giá ${soSao} sao cho chuyến bay ${maCB}`);
+        filterAndRenderFlights();
         closeModal("actionModal");
         showToast("Cảm ơn bạn đã gửi đánh giá chuyến bay!");
     }
@@ -1326,6 +1435,7 @@ const App = (() => {
         handleUpdateProfile,
         payPendingBooking,
         simulatePendingExpiry,
+        viewFlightReviews,
         viewTicketModal,
         openCancelModal,
         submitChangeRequest,
