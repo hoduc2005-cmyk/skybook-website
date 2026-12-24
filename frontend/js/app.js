@@ -5,6 +5,62 @@ const App = (() => {
     let selectedSeats = [];
     let passengerDrafts = {};
     let appliedPromo = null;
+    let lastPublicSyncAt = 0;
+    let lastBookingsSyncAt = 0;
+    let syncInFlight = false;
+
+    function isRealAuthed() {
+        return SkyBookAPI.isRealBackend() && Boolean(SkyBookAPI.getToken());
+    }
+
+    async function syncPublicFromBackend(force = false) {
+        if (!SkyBookAPI.isRealBackend()) return false;
+        const now = Date.now();
+        if (!force && (now - lastPublicSyncAt < 3000)) return false;
+        lastPublicSyncAt = now;
+        try {
+            const data = await SkyBookAPI.request("GET", "/sync/public");
+            if (!data || !Array.isArray(data.flights)) return false;
+            const db = SkyBookAPI.getDB();
+            db.flights = data.flights;
+            if (data.occupiedSeats) db.occupiedSeats = data.occupiedSeats;
+            if (Array.isArray(data.promos) && data.promos.length) db.promos = data.promos;
+            if (Array.isArray(data.reviews)) db.reviews = data.reviews;
+            SkyBookAPI.saveDB(db);
+            if (currentView === "search") filterAndRenderFlights();
+            if (currentView === "booking" && selectedFlight) {
+                selectedFlight = db.flights.find(f => f.maCB === selectedFlight.maCB) || selectedFlight;
+                renderSeatMap();
+            }
+            refreshInspector();
+            return true;
+        } catch (err) {
+            console.warn("Chưa đồng bộ được dữ liệu công khai từ Render:", err.message);
+            return false;
+        }
+    }
+
+    async function syncBookingsFromBackend(force = false) {
+        if (!isRealAuthed() || syncInFlight) return false;
+        const now = Date.now();
+        if (!force && (now - lastBookingsSyncAt < 2500)) return false;
+        lastBookingsSyncAt = now;
+        syncInFlight = true;
+        try {
+            const list = await SkyBookAPI.request("GET", "/sync/bookings");
+            if (!Array.isArray(list)) return false;
+            const db = SkyBookAPI.getDB();
+            db.bookings = list;
+            SkyBookAPI.saveDB(db);
+            refreshInspector();
+            return true;
+        } catch (err) {
+            console.warn("Chưa đồng bộ được danh sách đặt chỗ:", err.message);
+            return false;
+        } finally {
+            syncInFlight = false;
+        }
+    }
     let appliedSearchFilter = { from: "SGN", to: "", date: "", airline: "ALL" };
     let holdSecondsLeft = 900;
     let holdInterval = null;
@@ -770,6 +826,7 @@ const App = (() => {
         updatePriceBreakdown();
         stopHoldTimer();
         navigate("booking");
+        syncPublicFromBackend(true);
     }
 
     function renderSeatMap() {
@@ -948,7 +1005,7 @@ const App = (() => {
         updatePriceBreakdown();
     }
 
-    function saveNewBooking(isPending) {
+    async function saveNewBooking(isPending) {
         if (!currentUser) {
             showToast("Vui lòng đăng nhập trước khi đặt vé!", true);
             openAuthModal("login");
@@ -974,24 +1031,10 @@ const App = (() => {
             passengersBySeat[seatCode] = { hoTen, cccd, dob, gender };
         }
 
-        const db = SkyBookAPI.getDB();
-        if (!db.occupiedSeats[selectedFlight.maCB]) db.occupiedSeats[selectedFlight.maCB] = [];
-        const conflictSeats = selectedSeats.filter(s => db.occupiedSeats[selectedFlight.maCB].includes(s));
-        if (conflictSeats.length) {
-            showToast(`Ghế ${conflictSeats.join(", ")} vừa có người khác đặt, vui lòng chọn ghế khác!`, true);
-            selectedSeats = selectedSeats.filter(s => !conflictSeats.includes(s));
-            renderSeatMap();
-            renderPassengerForms();
-            updatePriceBreakdown();
-            return;
-        }
-
         const { discount, total } = computeBookingAmounts();
         const method = document.getElementById("paymentMethod")?.value || "VNPAY_QR";
         const seatsToBook = [...selectedSeats];
-        const nowStr = new Date().toLocaleString("vi-VN");
-        const expAt = isPending ? (Date.now() + 15 * 60 * 1000) : null;
-        const createdBookings = [];
+        const batchItems = [];
         let remainingDiscount = discount;
 
         seatsToBook.forEach((seatCode, idx) => {
@@ -1003,40 +1046,86 @@ const App = (() => {
                 : Math.min(seatSub, Math.floor(discount / seatsToBook.length));
             remainingDiscount = Math.max(0, remainingDiscount - seatDiscount);
             const seatTotal = Math.max(0, seatSub - seatDiscount);
-
-            const maDatCho = "SB" + Math.floor(100000 + Math.random() * 899900 + idx);
-            const maVe = isPending ? null : ("VE" + Math.floor(1000000 + Math.random() * 8999000 + idx));
-
-            const record = {
-                maDatCho,
-                maVe,
-                maKH: currentUser.maKH || currentUser.maTK,
-                maCB: selectedFlight.maCB,
+            batchItems.push({
                 soGhe: seatCode,
-                hangGhe: isBiz ? "THUONG_GIA" : "PHO_THONG",
-                hanhKhach: pax.hoTen,
+                hoTen: pax.hoTen,
                 cccd: pax.cccd,
-                ngaySinh: pax.dob,
-                gioiTinh: pax.gender,
-                tongTien: seatTotal,
-                phuongThuc: isPending ? "CHO_CHUYEN_KHOAN" : method,
-                trangThai: isPending ? "CHO_THANH_TOAN" : "DA_THANH_TOAN",
-                expiresAt: expAt,
-                ngayDat: nowStr
-            };
-
-            db.bookings.unshift(record);
-            db.occupiedSeats[selectedFlight.maCB].push(seatCode);
-            createdBookings.push(record);
+                ngaySinh: pax.dob || "2000-01-01",
+                gioiTinh: pax.gender || "Nam",
+                tongTien: seatTotal
+            });
         });
 
-        SkyBookAPI.saveDB(db);
-        SkyBookAPI.pushLog(
-            "POST",
-            "/bookings",
-            { maCB: selectedFlight.maCB, soGhe: seatsToBook, soLuongVe: seatsToBook.length, mode: isPending ? "HOLD_15M" : method },
-            { soLuongVe: createdBookings.length, maDatCho: createdBookings.map(x => x.maDatCho), maVe: createdBookings.map(x => x.maVe), tongTien: total }
-        );
+        let createdBookings = [];
+
+        if (isRealAuthed()) {
+            try {
+                const res = await SkyBookAPI.request("POST", "/sync/bookings/batch", {
+                    maCB: selectedFlight.maCB,
+                    isPending,
+                    paymentMethod: method,
+                    maGG: appliedPromo ? appliedPromo.maGG : null,
+                    items: batchItems
+                });
+                createdBookings = (res && Array.isArray(res.bookings)) ? res.bookings : [];
+                await syncPublicFromBackend(true);
+                await syncBookingsFromBackend(true);
+            } catch (err) {
+                showToast(err.message || "Đặt vé thất bại trên máy chủ!", true);
+                await syncPublicFromBackend(true);
+                return;
+            }
+        } else {
+            const db = SkyBookAPI.getDB();
+            if (!db.occupiedSeats[selectedFlight.maCB]) db.occupiedSeats[selectedFlight.maCB] = [];
+            const conflictSeats = selectedSeats.filter(s => db.occupiedSeats[selectedFlight.maCB].includes(s));
+            if (conflictSeats.length) {
+                showToast(`Ghế ${conflictSeats.join(", ")} vừa có người khác đặt, vui lòng chọn ghế khác!`, true);
+                selectedSeats = selectedSeats.filter(s => !conflictSeats.includes(s));
+                renderSeatMap();
+                renderPassengerForms();
+                updatePriceBreakdown();
+                return;
+            }
+
+            const nowStr = new Date().toLocaleString("vi-VN");
+            const expAt = isPending ? (Date.now() + 15 * 60 * 1000) : null;
+
+            batchItems.forEach((it, idx) => {
+                const isBiz = it.soGhe.startsWith("1");
+                const maDatCho = "SB" + Math.floor(100000 + Math.random() * 899900 + idx);
+                const maVe = isPending ? null : ("VE" + Math.floor(1000000 + Math.random() * 8999000 + idx));
+                const record = {
+                    maDatCho,
+                    maVe,
+                    maKH: currentUser.maKH || currentUser.maTK,
+                    maCB: selectedFlight.maCB,
+                    soGhe: it.soGhe,
+                    hangGhe: isBiz ? "THUONG_GIA" : "PHO_THONG",
+                    hanhKhach: it.hoTen,
+                    cccd: it.cccd,
+                    ngaySinh: it.ngaySinh,
+                    gioiTinh: it.gioiTinh,
+                    tongTien: it.tongTien,
+                    phuongThuc: isPending ? "CHO_CHUYEN_KHOAN" : method,
+                    trangThai: isPending ? "CHO_THANH_TOAN" : "DA_THANH_TOAN",
+                    expiresAt: expAt,
+                    ngayDat: nowStr
+                };
+                db.bookings.unshift(record);
+                db.occupiedSeats[selectedFlight.maCB].push(it.soGhe);
+                createdBookings.push(record);
+            });
+
+            SkyBookAPI.saveDB(db);
+            SkyBookAPI.pushLog(
+                "POST",
+                "/bookings",
+                { maCB: selectedFlight.maCB, soGhe: seatsToBook, soLuongVe: seatsToBook.length, mode: isPending ? "HOLD_15M" : method },
+                { soLuongVe: createdBookings.length, maDatCho: createdBookings.map(x => x.maDatCho), maVe: createdBookings.map(x => x.maVe), tongTien: total }
+            );
+        }
+
         addSystemLog(
             isPending ? "HOLD_BOOKING" : "PAID_BOOKING",
             `Tạo ${createdBookings.length} vé (${seatsToBook.join(", ")}) - Chuyến ${selectedFlight.maCB}`
@@ -1049,7 +1138,7 @@ const App = (() => {
         refreshInspector();
         navigate("my-tickets");
         const first = createdBookings[0];
-        if (createdBookings.length === 1) {
+        if (createdBookings.length === 1 && first) {
             showToast(isPending
                 ? `Đã giữ chỗ ${first.maDatCho} trong 15 phút! Vui lòng hoàn tất thanh toán trước khi hết hạn.`
                 : `Thanh toán thành công! Đã phát hành vé điện tử ${first.maVe}.`);
@@ -1070,8 +1159,11 @@ const App = (() => {
     }
 
     /* ==================== 3. VÉ CỦA TÔI & HỒ SƠ ==================== */
-    function renderMyTickets() {
+    function renderMyTickets(skipSync = false) {
         if (!currentUser) return;
+        if (!skipSync && isRealAuthed()) {
+            syncBookingsFromBackend(false).then(ok => { if (ok && currentView === "my-tickets") renderMyTickets(true); });
+        }
         const db = SkyBookAPI.getDB();
         const acc = db.accounts.find(a => a.email === currentUser.email) || currentUser;
 
@@ -1135,12 +1227,21 @@ const App = (() => {
         }).join("");
     }
 
-    function handleUpdateProfile(e) {
+    async function handleUpdateProfile(e) {
         if (e && e.preventDefault) e.preventDefault();
         if (!currentUser) return;
         const hoTen = (document.getElementById("profHoTen")?.value || "").trim();
         const sdt = (document.getElementById("profSDT")?.value || "").trim();
         const diaChi = (document.getElementById("profDiaChi")?.value || "").trim();
+
+        if (isRealAuthed()) {
+            try {
+                await SkyBookAPI.request("PUT", "/sync/profile", { hoTen, sdt, diaChi });
+            } catch (err) {
+                showToast(err.message || "Không thể cập nhật hồ sơ lên máy chủ!", true);
+                return;
+            }
+        }
 
         const db = SkyBookAPI.getDB();
         const acc = db.accounts.find(a => a.email === currentUser.email);
@@ -1158,7 +1259,21 @@ const App = (() => {
         showToast("Đã cập nhật thông tin hồ sơ cá nhân!");
     }
 
-    function payPendingBooking(maDatCho) {
+    async function payPendingBooking(maDatCho) {
+        if (isRealAuthed()) {
+            try {
+                const res = await SkyBookAPI.request("POST", `/sync/bookings/${maDatCho}/pay`, { phuongThuc: "VNPAY_QR" });
+                await syncPublicFromBackend(true);
+                await syncBookingsFromBackend(true);
+                addSystemLog("PAY_PENDING", `Thanh toán hoàn tất đơn ${maDatCho}, xuất vé ${res.maVe || ""}`);
+                renderMyTickets(true);
+                showToast(res.message || `Thanh toán thành công đơn ${maDatCho}!`);
+                return;
+            } catch (err) {
+                showToast(err.message || "Thanh toán thất bại!", true);
+                return;
+            }
+        }
         const db = SkyBookAPI.getDB();
         const bk = db.bookings.find(b => b.maDatCho === maDatCho);
         if (!bk || bk.trangThai !== "CHO_THANH_TOAN") return;
@@ -1168,7 +1283,7 @@ const App = (() => {
         bk.expiresAt = null;
         SkyBookAPI.saveDB(db);
         addSystemLog("PAY_PENDING", `Thanh toán hoàn tất đơn ${maDatCho}, xuất vé ${bk.maVe}`);
-        renderMyTickets();
+        renderMyTickets(true);
         showToast(`Thanh toán thành công! Đã phát hành vé điện tử ${bk.maVe}.`);
     }
 
@@ -1183,9 +1298,16 @@ const App = (() => {
             el.textContent = "00:03";
         });
         showToast(`Đơn ${maDatCho} sẽ hết hạn sau 3 giây để kiểm thử tự động hủy & nhả ghế...`);
-        setTimeout(() => {
+        setTimeout(async () => {
+            if (isRealAuthed()) {
+                try {
+                    await SkyBookAPI.request("POST", `/sync/bookings/${maDatCho}/expire`);
+                    await syncPublicFromBackend(true);
+                    await syncBookingsFromBackend(true);
+                } catch (e) {}
+            }
             checkExpiredBookings();
-            if (currentView === "my-tickets") renderMyTickets();
+            if (currentView === "my-tickets") renderMyTickets(true);
             showToast(`Đơn ${maDatCho} đã quá hạn 15 phút, tự động hủy và trả ghế ${bk.soGhe}!`, true);
         }, 3200);
     }
@@ -1305,7 +1427,7 @@ const App = (() => {
         document.getElementById("actionModal").classList.remove("an");
     }
 
-    function submitReview(e, maCB, maDatCho = "") {
+    async function submitReview(e, maCB, maDatCho = "") {
         e.preventDefault();
         const db = SkyBookAPI.getDB();
         const bk = maDatCho
@@ -1319,27 +1441,42 @@ const App = (() => {
         }
         const soSao = Number(document.getElementById("revStars").value);
         const noiDung = document.getElementById("revContent").value.trim();
-        db.reviews.unshift({
-            maDG: Date.now(),
-            maDatCho: bk ? bk.maDatCho : maDatCho,
-            maKH: currentUser.maKH || currentUser.maTK,
-            tenKH: currentUser.hoTen || currentUser.email,
-            maCB,
-            soSao,
-            noiDung,
-            ngayDG: new Date().toLocaleString("vi-VN"),
-            trangThai: "CONG_KHAI"
-        });
-        SkyBookAPI.saveDB(db);
+
+        if (isRealAuthed()) {
+            try {
+                await SkyBookAPI.request("POST", "/sync/reviews", { maCB, soSao, noiDung });
+                await syncPublicFromBackend(true);
+            } catch (err) {
+                showToast(err.message || "Không thể gửi đánh giá lên máy chủ!", true);
+                return;
+            }
+        } else {
+            db.reviews.unshift({
+                maDG: Date.now(),
+                maDatCho: bk ? bk.maDatCho : maDatCho,
+                maKH: currentUser.maKH || currentUser.maTK,
+                tenKH: currentUser.hoTen || currentUser.email,
+                maCB,
+                soSao,
+                noiDung,
+                ngayDG: new Date().toLocaleString("vi-VN"),
+                trangThai: "CONG_KHAI"
+            });
+            SkyBookAPI.saveDB(db);
+        }
+
         addSystemLog("NEW_REVIEW", `Đánh giá ${soSao} sao cho chuyến bay ${maCB}`);
         filterAndRenderFlights();
-        if (currentView === "my-tickets") renderMyTickets();
+        if (currentView === "my-tickets") renderMyTickets(true);
         closeModal("actionModal");
         showToast("Cảm ơn bạn đã gửi đánh giá chuyến bay!");
     }
 
     /* ==================== PHẦN 4: MÀN HÌNH NHÂN VIÊN HỖ TRỢ KHÁCH HÀNG ==================== */
-    function renderSupportDashboard() {
+    function renderSupportDashboard(skipSync = false) {
+        if (!skipSync && isRealAuthed()) {
+            syncBookingsFromBackend(false).then(ok => { if (ok && currentView === "support") renderSupportDashboard(true); });
+        }
         const db = SkyBookAPI.getDB();
         const q = (document.getElementById("supportSearchInput")?.value || "").trim().toLowerCase();
 
@@ -1654,6 +1791,7 @@ const App = (() => {
         renderHeader();
         filterAndRenderFlights();
         refreshInspector();
+        syncPublicFromBackend(true);
         if (expiryCheckInterval) clearInterval(expiryCheckInterval);
         expiryCheckInterval = setInterval(() => {
             checkExpiredBookings();
