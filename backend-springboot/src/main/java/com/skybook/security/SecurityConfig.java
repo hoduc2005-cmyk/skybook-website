@@ -42,7 +42,7 @@ public class SecurityConfig {
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/**", "/error").permitAll().requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/flights/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/flights/**", "/api/sync/public").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("QUAN_TRI")
                 .requestMatchers("/api/support/**").hasAnyRole("NHAN_VIEN", "QUAN_TRI")
                 .anyRequest().authenticated()
