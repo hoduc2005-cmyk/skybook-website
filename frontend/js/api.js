@@ -126,7 +126,7 @@ const SkyBookAPI = (() => {
             try {
                 res = await fetch(`${BASE_URL}${endpoint}`, { method, headers, body: body ? JSON.stringify(body) : null });
             } catch (netErr) {
-                throw new Error("Không thể kết nối tới máy chủ Spring Boot (localhost:8080). Hãy kiểm tra Backend đã chạy chưa!");
+                throw new Error(`Không thể kết nối tới máy chủ Backend (${BASE_URL}). Nếu Render đang ngủ, hãy chờ khoảng 40 giây rồi thử lại!`);
             }
             const raw = await res.text();
             let data = {};
@@ -231,6 +231,50 @@ const SkyBookAPI = (() => {
 
             jwtToken = createJwtToken(newAcc);
             response = { message: "Xác thực OTP thành công", tokenType: "Bearer", accessToken: jwtToken, user: newAcc };
+        } else if (endpoint === "/auth/forgot-password" && method === "POST") {
+            const email = (body.email || "").trim().toLowerCase();
+            const acc = db.accounts.find(a => a.email.toLowerCase() === email);
+            if (!acc) throw new Error("Không tìm thấy tài khoản nào gắn với email này!");
+            if (acc.trangThai === "KHOA" || acc.trangThai === "BI_KHOA") {
+                throw new Error("Tài khoản đang bị khóa, vui lòng liên hệ quản trị viên!");
+            }
+            const otp = String(Math.floor(100000 + Math.random() * 900000));
+            pendingOtps["reset:" + email] = { otp, expiresAt: Date.now() + 5 * 60 * 1000 };
+            response = { message: "Đã tạo mã OTP đặt lại mật khẩu: " + otp, otpDemo: otp, demoOtp: otp, email };
+        } else if (endpoint === "/auth/reset-password" && method === "POST") {
+            const email = (body.email || "").trim().toLowerCase();
+            const otpInput = (body.otp || "").trim();
+            const newPassword = body.newPassword || "";
+            const rec = pendingOtps["reset:" + email];
+            if (!rec) throw new Error("Phiên đặt lại mật khẩu không tồn tại, vui lòng gửi lại mã OTP!");
+            if (Date.now() > rec.expiresAt) {
+                delete pendingOtps["reset:" + email];
+                throw new Error("Mã OTP đã hết hạn (quá 5 phút), vui lòng gửi lại mã mới!");
+            }
+            if (rec.otp !== otpInput) throw new Error("Mã OTP không chính xác, vui lòng kiểm tra lại!");
+            if (!isStrongPassword(newPassword)) {
+                throw new Error("Mật khẩu mới chưa đủ mạnh! Cần tối thiểu 8 ký tự gồm chữ cái, chữ số và ký tự đặc biệt.");
+            }
+            const acc = db.accounts.find(a => a.email.toLowerCase() === email);
+            if (!acc) throw new Error("Không tìm thấy tài khoản!");
+            acc.password = newPassword;
+            saveDB(db);
+            delete pendingOtps["reset:" + email];
+            response = { message: "Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới." };
+        } else if (endpoint === "/auth/change-password" && method === "POST") {
+            const email = (body.email || "").trim().toLowerCase();
+            const oldPassword = body.oldPassword || "";
+            const newPassword = body.newPassword || "";
+            const acc = db.accounts.find(a => a.email.toLowerCase() === email);
+            if (!acc) throw new Error("Không tìm thấy tài khoản!");
+            if (acc.password !== oldPassword) throw new Error("Mật khẩu hiện tại không chính xác!");
+            if (oldPassword === newPassword) throw new Error("Mật khẩu mới phải khác mật khẩu hiện tại!");
+            if (!isStrongPassword(newPassword)) {
+                throw new Error("Mật khẩu mới chưa đủ mạnh! Cần tối thiểu 8 ký tự gồm chữ cái, chữ số và ký tự đặc biệt.");
+            }
+            acc.password = newPassword;
+            saveDB(db);
+            response = { message: "Đổi mật khẩu thành công!" };
         } else if (endpoint.startsWith("/flights") && method === "GET") {
             response = db.flights;
         } else {

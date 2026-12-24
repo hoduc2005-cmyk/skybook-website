@@ -136,29 +136,7 @@
                     <div id="selectedFlightSummary" class="hop-tom-tat"></div>
 
                     <form id="bookingForm" onsubmit="App.handleCompleteBooking(event)">
-                        <div class="hang-nhap-lieu">
-                            <div class="nhom-nhap-lieu">
-                                <label>Họ tên hành khách *</label>
-                                <input type="text" id="paxName" value="Hồ Văn Đức" required>
-                            </div>
-                            <div class="nhom-nhap-lieu">
-                                <label>Số CCCD / Hộ chiếu *</label>
-                                <input type="text" id="paxCccd" value="079205001234" required>
-                            </div>
-                        </div>
-                        <div class="hang-nhap-lieu">
-                            <div class="nhom-nhap-lieu">
-                                <label>Ngày sinh *</label>
-                                <input type="date" id="paxDob" value="2005-06-21" required>
-                            </div>
-                            <div class="nhom-nhap-lieu">
-                                <label>Giới tính</label>
-                                <select id="paxGender">
-                                    <option value="Nam">Nam</option>
-                                    <option value="Nữ">Nữ</option>
-                                </select>
-                            </div>
-                        </div>
+                        <div id="passengerFormsContainer"></div>
 
                         <div class="hop-ma-giam-gia">
                             <label>Mã khuyến mãi (Thử: <code>SKY500</code>, <code>BAYVUI20</code>, hoặc mã hết hạn <code>TET2025</code>)</label>
@@ -217,6 +195,33 @@
                             <input type="text" id="profDiaChi">
                         </div>
                         <button type="submit" class="nut nut-chinh">Cập nhật hồ sơ</button>
+                    </form>
+
+                    <hr style="margin:20px 0;border:none;border-top:1px solid #e2e8f0;">
+                    <h3>Đổi mật khẩu</h3>
+                    <form id="changePasswordForm" class="cach-tren-12" onsubmit="App.handleChangePassword(event)">
+                        <div class="nhom-nhap-lieu">
+                            <label>Mật khẩu hiện tại *</label>
+                            <div class="khung-mat-khau">
+                                <input type="password" id="oldPassInput" placeholder="Nhập mật khẩu hiện tại..." required>
+                                <button type="button" class="nut-hien-mat-khau" title="Hiện mật khẩu" onclick="App.togglePasswordVisibility('oldPassInput', this)">👁</button>
+                            </div>
+                        </div>
+                        <div class="nhom-nhap-lieu">
+                            <label>Mật khẩu mới (tối thiểu 8 ký tự, chữ, số, ký tự đặc biệt) *</label>
+                            <div class="khung-mat-khau">
+                                <input type="password" id="newPassInput" placeholder="Nhập mật khẩu mới..." required>
+                                <button type="button" class="nut-hien-mat-khau" title="Hiện mật khẩu" onclick="App.togglePasswordVisibility('newPassInput', this)">👁</button>
+                            </div>
+                        </div>
+                        <div class="nhom-nhap-lieu">
+                            <label>Xác nhận mật khẩu mới *</label>
+                            <div class="khung-mat-khau">
+                                <input type="password" id="confirmNewPassInput" placeholder="Nhập lại mật khẩu mới..." required>
+                                <button type="button" class="nut-hien-mat-khau" title="Hiện mật khẩu" onclick="App.togglePasswordVisibility('confirmNewPassInput', this)">👁</button>
+                            </div>
+                        </div>
+                        <button type="submit" class="nut nut-vien">Đổi mật khẩu</button>
                     </form>
                 </div>
 
@@ -395,7 +400,7 @@
     <!-- VÙNG HIỂN THỊ THÔNG BÁO NỔI -->
     <div id="toastContainer" class="vung-thong-bao"></div>
 
-    <script src="frontend/js/api.js"></script>
-    <script src="frontend/js/app.js?v=20261220c"></script>
+    <script src="frontend/js/api.js?v=20261224d"></script>
+    <script src="frontend/js/app.js?v=20261224d"></script>
 </body>
 </html>

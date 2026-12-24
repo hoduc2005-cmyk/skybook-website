@@ -44,10 +44,12 @@ public class AuthController {
 
     // Lưu tạm thông tin chờ xác thực OTP và bộ nhớ đệm hồ sơ khách hàng
     private final Map<String, PendingRegistration> pendingMap = new ConcurrentHashMap<>();
+    private final Map<String, PendingReset> resetOtpMap = new ConcurrentHashMap<>();
     private final Map<String, UserProfile> profileCache = new ConcurrentHashMap<>();
 
     // Record gọn nhẹ thay thế các lớp dữ liệu nội bộ dài dòng
     private record PendingRegistration(String hoTen, String email, String sdt, String encodedPassword, String otp, Instant expiresAt) {}
+    private record PendingReset(String email, String otp, Instant expiresAt) {}
     private record UserProfile(String maKH, String hoTen, String sdt) {}
 
     public AuthController(TaiKhoanRepository taiKhoanRepo,
@@ -197,6 +199,112 @@ public class AuthController {
         UserProfile profile = loadUserProfile(tk);
         String token = jwtProvider.generateToken(tk.getMaTK(), tk.getEmail(), tk.getVaiTro());
         return ResponseEntity.ok(buildAuthResponse(token, tk, profile.maKH(), profile.hoTen(), profile.sdt()));
+    }
+
+    /* ==================== PHẦN 3B: QUÊN MẬT KHẨU (OTP) & ĐỔI MẬT KHẨU ==================== */
+    @PostMapping("/forgot-password")
+    public ResponseEntity<?> forgotPassword(@RequestBody Map<String, String> req) {
+        String email = safeTrim(req.get("email")).toLowerCase(Locale.ROOT);
+        if (email.isEmpty()) {
+            return errorResponse(HttpStatus.BAD_REQUEST, "Vui lòng nhập email đã đăng ký tài khoản!");
+        }
+        Optional<TaiKhoan> opt = taiKhoanRepo.findByEmail(email);
+        if (opt.isEmpty()) {
+            return errorResponse(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản nào gắn với email này!");
+        }
+        TaiKhoan tk = opt.get();
+        if ("BI_KHOA".equalsIgnoreCase(tk.getTrangThai()) || "KHOA".equalsIgnoreCase(tk.getTrangThai())) {
+            return errorResponse(HttpStatus.FORBIDDEN, "Tài khoản đang bị khóa, vui lòng liên hệ quản trị viên!");
+        }
+
+        UserProfile profile = loadUserProfile(tk);
+        String otp = String.format("%06d", random.nextInt(1_000_000));
+        boolean sentRealMail;
+        try {
+            sentRealMail = emailService.sendOtpEmail(email, profile.hoTen(), otp);
+        } catch (Exception ex) {
+            return errorResponse(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage());
+        }
+
+        resetOtpMap.put(email, new PendingReset(email, otp, Instant.now().plusSeconds(OTP_TTL_SECONDS)));
+
+        if (!sentRealMail) {
+            return ResponseEntity.ok(Map.of(
+                    "message", "Máy chủ Cloud miễn phí chặn cổng gửi mail. Mã OTP đặt lại mật khẩu của bạn là: " + otp,
+                    "email", email,
+                    "demoOtp", otp
+            ));
+        }
+        return ResponseEntity.ok(Map.of(
+                "message", "Đã gửi mã OTP đặt lại mật khẩu tới hộp thư " + email,
+                "email", email
+        ));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<?> resetPassword(@RequestBody Map<String, String> req) {
+        String email = safeTrim(req.get("email")).toLowerCase(Locale.ROOT);
+        String otp = safeTrim(req.get("otp"));
+        String newPassword = req.get("newPassword") == null ? "" : req.get("newPassword");
+
+        PendingReset pending = resetOtpMap.get(email);
+        if (pending == null) {
+            return errorResponse(HttpStatus.BAD_REQUEST, "Phiên đặt lại mật khẩu không tồn tại, vui lòng gửi lại mã OTP!");
+        }
+        if (Instant.now().isAfter(pending.expiresAt())) {
+            resetOtpMap.remove(email);
+            return errorResponse(HttpStatus.BAD_REQUEST, "Mã OTP đã hết hạn (quá 5 phút), vui lòng gửi lại mã mới!");
+        }
+        if (!pending.otp().equals(otp)) {
+            return errorResponse(HttpStatus.BAD_REQUEST, "Mã OTP không chính xác, vui lòng kiểm tra lại!");
+        }
+        if (!isStrongPassword(newPassword)) {
+            return errorResponse(HttpStatus.BAD_REQUEST, "Mật khẩu mới chưa đủ mạnh! Cần tối thiểu 8 ký tự gồm chữ cái, chữ số và ký tự đặc biệt.");
+        }
+
+        Optional<TaiKhoan> opt = taiKhoanRepo.findByEmail(email);
+        if (opt.isEmpty()) {
+            return errorResponse(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản!");
+        }
+        TaiKhoan tk = opt.get();
+        tk.setMatKhau(passwordEncoder.encode(newPassword));
+        tk.setMaOTP(otp);
+        taiKhoanRepo.save(tk);
+        resetOtpMap.remove(email);
+
+        return ResponseEntity.ok(Map.of("message", "Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới."));
+    }
+
+    @PostMapping("/change-password")
+    public ResponseEntity<?> changePassword(@RequestBody Map<String, String> req) {
+        String email = safeTrim(req.get("email")).toLowerCase(Locale.ROOT);
+        String oldPassword = req.get("oldPassword") == null ? "" : req.get("oldPassword");
+        String newPassword = req.get("newPassword") == null ? "" : req.get("newPassword");
+
+        if (email.isEmpty() || oldPassword.isEmpty() || newPassword.isEmpty()) {
+            return errorResponse(HttpStatus.BAD_REQUEST, "Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới!");
+        }
+        Optional<TaiKhoan> opt = taiKhoanRepo.findByEmail(email);
+        if (opt.isEmpty()) {
+            return errorResponse(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản!");
+        }
+        TaiKhoan tk = opt.get();
+        String storedPass = tk.getMatKhau() == null ? "" : tk.getMatKhau();
+        boolean passOk = oldPassword.equals(storedPass)
+                || (storedPass.startsWith("$2") && passwordEncoder.matches(oldPassword, storedPass));
+        if (!passOk) {
+            return errorResponse(HttpStatus.BAD_REQUEST, "Mật khẩu hiện tại không chính xác!");
+        }
+        if (oldPassword.equals(newPassword)) {
+            return errorResponse(HttpStatus.BAD_REQUEST, "Mật khẩu mới phải khác mật khẩu hiện tại!");
+        }
+        if (!isStrongPassword(newPassword)) {
+            return errorResponse(HttpStatus.BAD_REQUEST, "Mật khẩu mới chưa đủ mạnh! Cần tối thiểu 8 ký tự gồm chữ cái, chữ số và ký tự đặc biệt.");
+        }
+
+        tk.setMatKhau(passwordEncoder.encode(newPassword));
+        taiKhoanRepo.save(tk);
+        return ResponseEntity.ok(Map.of("message", "Đổi mật khẩu thành công!"));
     }
 
     /* ==================== PHẦN 4: CÁC HÀM TIỆN ÍCH NỘI BỘ ==================== */

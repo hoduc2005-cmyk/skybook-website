@@ -3,6 +3,7 @@ const App = (() => {
     let currentView = "search";
     let selectedFlight = null;
     let selectedSeats = [];
+    let passengerDrafts = {};
     let appliedPromo = null;
     let appliedSearchFilter = { from: "SGN", to: "", date: "", airline: "ALL" };
     let holdSecondsLeft = 900;
@@ -243,6 +244,9 @@ const App = (() => {
                             <button type="button" class="nut-hien-mat-khau" title="Hiện mật khẩu" onclick="App.togglePasswordVisibility('loginPass', this)">👁</button>
                         </div>
                     </div>
+                    <div style="text-align:right;margin:-4px 0 10px;">
+                        <a href="#" onclick="event.preventDefault(); App.openForgotPasswordModal()" style="font-size:13px;color:#2563eb;text-decoration:none;font-weight:500;">Quên mật khẩu?</a>
+                    </div>
                     <button type="submit" class="nut nut-chinh nut-rong-100">Đăng nhập</button>
                     <p class="cach-tren-12 mau-chu-ghi-chu-dang-nhap" style="text-align:center;font-size:13px">
                         Chưa có tài khoản? <a href="#" onclick="App.openAuthModal('register');return false;">Đăng ký ngay</a>
@@ -398,6 +402,129 @@ const App = (() => {
     function closeModal(id) {
         const el = document.getElementById(id);
         if (el) el.classList.add("an");
+    }
+
+    function openForgotPasswordModal() {
+        const loginInput = document.getElementById("loginEmail");
+        const prefill = loginInput ? loginInput.value.trim() : "";
+        const parentModal = loginInput ? loginInput.closest('[id*="Modal"]') : null;
+        if (parentModal) parentModal.classList.add("an");
+        closeModal("authModal");
+
+        const titleEl = document.getElementById("actionModalTitle");
+        const bodyEl = document.getElementById("actionModalBody");
+        if (!titleEl || !bodyEl) return;
+        titleEl.textContent = "Quên mật khẩu — Xác thực OTP";
+        bodyEl.innerHTML = `
+            <form onsubmit="App.submitForgotPassword(event)">
+                <div class="nhom-nhap-lieu">
+                    <label>Nhập Email đã đăng ký tài khoản *</label>
+                    <input type="email" id="forgotEmailInput" value="${prefill.includes("@") ? prefill : ""}" placeholder="Ví dụ: duc.hv@skybook.vn" required>
+                </div>
+                <button type="submit" class="nut nut-chinh nut-rong-100">Gửi mã OTP đặt lại mật khẩu</button>
+                <button type="button" class="nut nut-vien nut-rong-100 cach-tren-12" onclick="App.closeModal('actionModal'); App.openAuthModal('login')">Quay lại đăng nhập</button>
+            </form>`;
+        document.getElementById("actionModal").classList.remove("an");
+    }
+
+    async function submitForgotPassword(e) {
+        if (e && e.preventDefault) e.preventDefault();
+        const email = (document.getElementById("forgotEmailInput")?.value || "").trim().toLowerCase();
+        if (!email) {
+            showToast("Vui lòng nhập email tài khoản!", true);
+            return;
+        }
+        try {
+            const res = await SkyBookAPI.request("POST", "/auth/forgot-password", { email });
+            const otpVal = (res && (res.demoOtp || res.otpDemo)) ? (res.demoOtp || res.otpDemo) : "";
+            const bodyEl = document.getElementById("actionModalBody");
+            if (bodyEl) {
+                bodyEl.innerHTML = `
+                    <div style="padding:10px 12px;background:#eff6ff;border:1px solid #93c5fd;border-radius:8px;margin-bottom:12px;font-size:13.5px;color:#1e40af;">
+                        ${res && res.message ? res.message : `Đã gửi mã OTP tới ${email}`}
+                    </div>
+                    <form onsubmit="App.submitResetPassword(event, '${email}')">
+                        <div class="nhom-nhap-lieu">
+                            <label>Mã OTP 6 số (Hiệu lực 5 phút) *</label>
+                            <input type="text" id="resetOtpInput" maxlength="6" value="${otpVal}" placeholder="Nhập 6 chữ số OTP..." required>
+                        </div>
+                        <div class="nhom-nhap-lieu">
+                            <label>Mật khẩu mới (tối thiểu 8 ký tự, chữ, số, ký tự đặc biệt) *</label>
+                            <div class="khung-mat-khau">
+                                <input type="password" id="resetNewPass" placeholder="Nhập mật khẩu mới..." required>
+                                <button type="button" class="nut-hien-mat-khau" title="Hiện mật khẩu" onclick="App.togglePasswordVisibility('resetNewPass', this)">👁</button>
+                            </div>
+                        </div>
+                        <div class="nhom-nhap-lieu">
+                            <label>Xác nhận mật khẩu mới *</label>
+                            <div class="khung-mat-khau">
+                                <input type="password" id="resetConfirmPass" placeholder="Nhập lại mật khẩu mới..." required>
+                                <button type="button" class="nut-hien-mat-khau" title="Hiện mật khẩu" onclick="App.togglePasswordVisibility('resetConfirmPass', this)">👁</button>
+                            </div>
+                        </div>
+                        <button type="submit" class="nut nut-chinh nut-rong-100">Xác nhận đặt lại mật khẩu</button>
+                    </form>`;
+            }
+            refreshInspector();
+            showToast(res && res.message ? res.message : `Đã gửi mã OTP tới ${email}!`);
+        } catch (err) {
+            showToast(err.message || "Không thể gửi mã OTP đặt lại mật khẩu!", true);
+        }
+    }
+
+    async function submitResetPassword(e, email) {
+        if (e && e.preventDefault) e.preventDefault();
+        const otp = (document.getElementById("resetOtpInput")?.value || "").trim();
+        const newPassword = document.getElementById("resetNewPass")?.value || "";
+        const confirmPass = document.getElementById("resetConfirmPass")?.value || "";
+        if (newPassword !== confirmPass) {
+            showToast("Mật khẩu xác nhận không khớp!", true);
+            return;
+        }
+        if (!SkyBookAPI.isStrongPassword(newPassword)) {
+            showToast("Mật khẩu mới chưa đủ mạnh! Cần tối thiểu 8 ký tự gồm chữ cái, chữ số và ký tự đặc biệt.", true);
+            return;
+        }
+        try {
+            const res = await SkyBookAPI.request("POST", "/auth/reset-password", { email, otp, newPassword });
+            addSystemLog("RESET_PASSWORD", `Đặt lại mật khẩu thành công cho ${email}`);
+            refreshInspector();
+            closeModal("actionModal");
+            showToast(res && res.message ? res.message : "Đặt lại mật khẩu thành công!");
+            openAuthModal("login");
+        } catch (err) {
+            showToast(err.message || "Đặt lại mật khẩu thất bại!", true);
+        }
+    }
+
+    async function handleChangePassword(e) {
+        if (e && e.preventDefault) e.preventDefault();
+        if (!currentUser) return;
+        const oldPassword = document.getElementById("oldPassInput")?.value || "";
+        const newPassword = document.getElementById("newPassInput")?.value || "";
+        const confirmPass = document.getElementById("confirmNewPassInput")?.value || "";
+        if (newPassword !== confirmPass) {
+            showToast("Mật khẩu xác nhận không khớp!", true);
+            return;
+        }
+        if (!SkyBookAPI.isStrongPassword(newPassword)) {
+            showToast("Mật khẩu mới chưa đủ mạnh! Cần tối thiểu 8 ký tự gồm chữ cái, chữ số và ký tự đặc biệt.", true);
+            return;
+        }
+        try {
+            const res = await SkyBookAPI.request("POST", "/auth/change-password", {
+                email: currentUser.email,
+                oldPassword,
+                newPassword
+            });
+            const form = document.getElementById("changePasswordForm");
+            if (form) form.reset();
+            addSystemLog("CHANGE_PASSWORD", `Đổi mật khẩu tài khoản ${currentUser.email}`);
+            refreshInspector();
+            showToast(res && res.message ? res.message : "Đổi mật khẩu thành công!");
+        } catch (err) {
+            showToast(err.message || "Đổi mật khẩu thất bại!", true);
+        }
     }
 
     /* ==================== 1. TÌM CHUYẾN BAY ==================== */
@@ -622,15 +749,13 @@ const App = (() => {
         if (!selectedFlight) return;
 
         selectedSeats = [];
+        passengerDrafts = {};
         appliedPromo = null;
 
         const promoInput = document.getElementById("promoCodeInput");
         const promoMsg = document.getElementById("promoMessage");
         if (promoInput) promoInput.value = "";
         if (promoMsg) { promoMsg.textContent = ""; promoMsg.className = "chu-thich-nho"; }
-
-        const paxName = document.getElementById("paxName");
-        if (paxName && currentUser.hoTen) paxName.value = currentUser.hoTen;
 
         const summary = document.getElementById("selectedFlightSummary");
         if (summary) {
@@ -641,6 +766,7 @@ const App = (() => {
         }
 
         renderSeatMap();
+        renderPassengerForms();
         updatePriceBreakdown();
         stopHoldTimer();
         navigate("booking");
@@ -674,7 +800,74 @@ const App = (() => {
         container.innerHTML = html;
     }
 
+    function capturePassengerDrafts() {
+        selectedSeats.forEach(seat => {
+            const nameEl = document.getElementById(`paxName_${seat}`);
+            const cccdEl = document.getElementById(`paxCccd_${seat}`);
+            const dobEl = document.getElementById(`paxDob_${seat}`);
+            const genderEl = document.getElementById(`paxGender_${seat}`);
+            if (nameEl || cccdEl) {
+                passengerDrafts[seat] = {
+                    hoTen: nameEl ? nameEl.value : "",
+                    cccd: cccdEl ? cccdEl.value : "",
+                    dob: dobEl ? dobEl.value : "",
+                    gender: genderEl ? genderEl.value : "Nam"
+                };
+            }
+        });
+    }
+
+    function renderPassengerForms() {
+        const container = document.getElementById("passengerFormsContainer");
+        if (!container) return;
+        if (!selectedSeats.length) {
+            container.innerHTML = `
+                <div style="padding:12px;border:1px dashed #cbd5e1;border-radius:8px;background:#f8fafc;color:#64748b;font-size:13.5px;margin-bottom:12px;">
+                    Vui lòng chọn ít nhất 1 ghế trên sơ đồ khoang máy bay bên trái để hiện biểu mẫu nhập thông tin hành khách cho từng vé.
+                </div>`;
+            return;
+        }
+        container.innerHTML = selectedSeats.map((seat, idx) => {
+            const isBiz = seat.startsWith("1");
+            const existing = passengerDrafts[seat];
+            const defName = existing ? existing.hoTen : (idx === 0 && currentUser && currentUser.hoTen ? currentUser.hoTen : "");
+            const defCccd = existing ? existing.cccd : (idx === 0 && currentUser && currentUser.email === "duc.hv@skybook.vn" ? "079205001234" : "");
+            const defDob = existing ? existing.dob : (idx === 0 ? "2005-06-21" : "2000-01-01");
+            const defGender = existing ? existing.gender : "Nam";
+            return `
+                <div style="padding:12px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;margin-bottom:12px;">
+                    <div style="font-weight:600;color:#1e293b;margin-bottom:8px;font-size:14px;">
+                        Hành khách ${idx + 1} — Ghế <span style="color:#2563eb;">${seat}</span> (${isBiz ? "Thương gia" : "Phổ thông"})
+                    </div>
+                    <div class="hang-nhap-lieu">
+                        <div class="nhom-nhap-lieu">
+                            <label>Họ tên hành khách *</label>
+                            <input type="text" id="paxName_${seat}" value="${defName.replace(/"/g, "&quot;")}" placeholder="Nhập họ tên hành khách ${idx + 1}..." required>
+                        </div>
+                        <div class="nhom-nhap-lieu">
+                            <label>Số CCCD / Hộ chiếu *</label>
+                            <input type="text" id="paxCccd_${seat}" value="${defCccd.replace(/"/g, "&quot;")}" placeholder="Nhập số CCCD / Hộ chiếu..." required>
+                        </div>
+                    </div>
+                    <div class="hang-nhap-lieu">
+                        <div class="nhom-nhap-lieu">
+                            <label>Ngày sinh *</label>
+                            <input type="date" id="paxDob_${seat}" value="${defDob}" required>
+                        </div>
+                        <div class="nhom-nhap-lieu">
+                            <label>Giới tính</label>
+                            <select id="paxGender_${seat}">
+                                <option value="Nam" ${defGender === "Nam" ? "selected" : ""}>Nam</option>
+                                <option value="Nữ" ${defGender === "Nữ" ? "selected" : ""}>Nữ</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>`;
+        }).join("");
+    }
+
     function selectSeat(code) {
+        capturePassengerDrafts();
         const idx = selectedSeats.indexOf(code);
         if (idx >= 0) {
             selectedSeats.splice(idx, 1);
@@ -682,6 +875,7 @@ const App = (() => {
             selectedSeats.push(code);
         }
         renderSeatMap();
+        renderPassengerForms();
         updatePriceBreakdown();
         if (selectedSeats.length > 0) {
             if (!holdInterval) startHoldTimer(900);
@@ -764,11 +958,20 @@ const App = (() => {
             showToast("Vui lòng chọn ít nhất 1 ghế trống trên sơ đồ trước khi tiếp tục!", true);
             return;
         }
-        const paxName = (document.getElementById("paxName")?.value || "").trim();
-        const paxCccd = (document.getElementById("paxCccd")?.value || "").trim();
-        if (!paxName || !paxCccd) {
-            showToast("Vui lòng nhập đầy đủ Họ tên và CCCD hành khách!", true);
-            return;
+        capturePassengerDrafts();
+        const passengersBySeat = {};
+        for (const seatCode of selectedSeats) {
+            const p = passengerDrafts[seatCode] || {};
+            const hoTen = (p.hoTen || "").trim();
+            const cccd = (p.cccd || "").trim();
+            const dob = (p.dob || "").trim();
+            const gender = p.gender || "Nam";
+            if (!hoTen || !cccd) {
+                showToast(`Vui lòng nhập đầy đủ Họ tên và CCCD cho hành khách ở ghế ${seatCode}!`, true);
+                document.getElementById(!hoTen ? `paxName_${seatCode}` : `paxCccd_${seatCode}`)?.focus();
+                return;
+            }
+            passengersBySeat[seatCode] = { hoTen, cccd, dob, gender };
         }
 
         const db = SkyBookAPI.getDB();
@@ -778,6 +981,7 @@ const App = (() => {
             showToast(`Ghế ${conflictSeats.join(", ")} vừa có người khác đặt, vui lòng chọn ghế khác!`, true);
             selectedSeats = selectedSeats.filter(s => !conflictSeats.includes(s));
             renderSeatMap();
+            renderPassengerForms();
             updatePriceBreakdown();
             return;
         }
@@ -791,6 +995,7 @@ const App = (() => {
         let remainingDiscount = discount;
 
         seatsToBook.forEach((seatCode, idx) => {
+            const pax = passengersBySeat[seatCode];
             const isBiz = seatCode.startsWith("1");
             const seatSub = selectedFlight.giaVe + (isBiz ? PHU_THU_THUONG_GIA : 0);
             const seatDiscount = idx === seatsToBook.length - 1
@@ -809,8 +1014,10 @@ const App = (() => {
                 maCB: selectedFlight.maCB,
                 soGhe: seatCode,
                 hangGhe: isBiz ? "THUONG_GIA" : "PHO_THONG",
-                hanhKhach: paxName,
-                cccd: paxCccd,
+                hanhKhach: pax.hoTen,
+                cccd: pax.cccd,
+                ngaySinh: pax.dob,
+                gioiTinh: pax.gender,
                 tongTien: seatTotal,
                 phuongThuc: isPending ? "CHO_CHUYEN_KHOAN" : method,
                 trangThai: isPending ? "CHO_THANH_TOAN" : "DA_THANH_TOAN",
@@ -837,6 +1044,7 @@ const App = (() => {
 
         stopHoldTimer();
         selectedSeats = [];
+        passengerDrafts = {};
         appliedPromo = null;
         refreshInspector();
         navigate("my-tickets");
@@ -890,6 +1098,7 @@ const App = (() => {
         listEl.innerHTML = myBookings.map(b => {
             const fl = db.flights.find(f => f.maCB === b.maCB);
             const route = fl ? `${fl.maSBDi} ➔ ${fl.maSBDen} (${(fl.thoiGianKhoiHanh || "").replace("T", " ")})` : b.maCB;
+            const revCheck = getReviewEligibility(b, db);
             return `
                 <div class="the-don-dat-cho">
                     <div class="tieu-de-khu-vuc" style="margin-bottom:8px">
@@ -915,7 +1124,11 @@ const App = (() => {
                         ${b.trangThai === "DA_THANH_TOAN" ? `
                             <button class="nut nut-vien nut-nho" onclick="App.viewTicketModal('${b.maDatCho}')">Xem vé điện tử</button>
                             <button class="nut nut-vien nut-nho" onclick="App.openCancelModal('${b.maDatCho}')">Yêu cầu Đổi / Hủy vé</button>
-                            <button class="nut nut-vien nut-nho" onclick="App.openReviewModal('${b.maCB}')">Đánh giá chuyến bay</button>
+                            ${revCheck.alreadyReviewed
+                                ? `<button type="button" class="nut nut-vien nut-nho" disabled style="opacity:0.65;cursor:not-allowed;">✓ Đã đánh giá</button>`
+                                : (!revCheck.hasDeparted
+                                    ? `<button type="button" class="nut nut-vien nut-nho" disabled title="Chỉ đánh giá sau giờ khởi hành" style="opacity:0.65;cursor:not-allowed;">Đánh giá (Sau giờ bay)</button>`
+                                    : `<button class="nut nut-vien nut-nho" onclick="App.openReviewModal('${b.maCB}', '${b.maDatCho}')">Đánh giá chuyến bay</button>`)}
                         ` : ""}
                     </div>
                 </div>`;
@@ -1042,10 +1255,37 @@ const App = (() => {
         showToast(`Đã gửi yêu cầu ${maDoiTra} tới bộ phận Nhân viên hỗ trợ!`);
     }
 
-    function openReviewModal(maCB) {
-        document.getElementById("actionModalTitle").textContent = `Đánh giá chuyến bay ${maCB}`;
+    function getReviewEligibility(booking, db) {
+        if (!booking || booking.trangThai !== "DA_THANH_TOAN") {
+            return { allowed: false, hasDeparted: false, alreadyReviewed: false, reason: "Chỉ vé đã thanh toán mới được đánh giá!" };
+        }
+        const fl = (db.flights || []).find(f => f.maCB === booking.maCB);
+        const depMs = fl && fl.thoiGianKhoiHanh ? new Date(fl.thoiGianKhoiHanh).getTime() : 0;
+        const hasDeparted = !depMs || Number.isNaN(depMs) || Date.now() >= depMs;
+        const myKey = currentUser ? (currentUser.maKH || currentUser.maTK) : booking.maKH;
+        const alreadyReviewed = (db.reviews || []).some(r =>
+            (r.maDatCho && r.maDatCho === booking.maDatCho) ||
+            (!r.maDatCho && r.maCB === booking.maCB && r.maKH === myKey)
+        );
+        let reason = "";
+        if (alreadyReviewed) reason = "Bạn đã gửi đánh giá cho vé này rồi!";
+        else if (!hasDeparted) reason = "Chỉ có thể đánh giá sau khi chuyến bay đã khởi hành!";
+        return { allowed: hasDeparted && !alreadyReviewed, hasDeparted, alreadyReviewed, reason };
+    }
+
+    function openReviewModal(maCB, maDatCho = "") {
+        const db = SkyBookAPI.getDB();
+        const bk = maDatCho
+            ? db.bookings.find(b => b.maDatCho === maDatCho)
+            : db.bookings.find(b => b.maCB === maCB && b.trangThai === "DA_THANH_TOAN" && (b.maKH === (currentUser?.maKH || currentUser?.maTK)));
+        const check = getReviewEligibility(bk, db);
+        if (!check.allowed) {
+            showToast(check.reason || "Không thể đánh giá vé này!", true);
+            return;
+        }
+        document.getElementById("actionModalTitle").textContent = `Đánh giá chuyến bay ${maCB}${maDatCho ? ` (${maDatCho})` : ""}`;
         document.getElementById("actionModalBody").innerHTML = `
-            <form onsubmit="App.submitReview(event, '${maCB}')">
+            <form onsubmit="App.submitReview(event, '${maCB}', '${maDatCho}')">
                 <div class="nhom-nhap-lieu">
                     <label>Số sao đánh giá</label>
                     <select id="revStars">
@@ -1065,13 +1305,23 @@ const App = (() => {
         document.getElementById("actionModal").classList.remove("an");
     }
 
-    function submitReview(e, maCB) {
+    function submitReview(e, maCB, maDatCho = "") {
         e.preventDefault();
         const db = SkyBookAPI.getDB();
+        const bk = maDatCho
+            ? db.bookings.find(b => b.maDatCho === maDatCho)
+            : db.bookings.find(b => b.maCB === maCB && b.trangThai === "DA_THANH_TOAN" && (b.maKH === (currentUser?.maKH || currentUser?.maTK)));
+        const check = getReviewEligibility(bk, db);
+        if (!check.allowed) {
+            showToast(check.reason || "Không thể gửi đánh giá cho vé này!", true);
+            closeModal("actionModal");
+            return;
+        }
         const soSao = Number(document.getElementById("revStars").value);
         const noiDung = document.getElementById("revContent").value.trim();
         db.reviews.unshift({
             maDG: Date.now(),
+            maDatCho: bk ? bk.maDatCho : maDatCho,
             maKH: currentUser.maKH || currentUser.maTK,
             tenKH: currentUser.hoTen || currentUser.email,
             maCB,
@@ -1083,6 +1333,7 @@ const App = (() => {
         SkyBookAPI.saveDB(db);
         addSystemLog("NEW_REVIEW", `Đánh giá ${soSao} sao cho chuyến bay ${maCB}`);
         filterAndRenderFlights();
+        if (currentView === "my-tickets") renderMyTickets();
         closeModal("actionModal");
         showToast("Cảm ơn bạn đã gửi đánh giá chuyến bay!");
     }
@@ -1436,6 +1687,10 @@ const App = (() => {
         payPendingBooking,
         simulatePendingExpiry,
         viewFlightReviews,
+        openForgotPasswordModal,
+        submitForgotPassword,
+        submitResetPassword,
+        handleChangePassword,
         viewTicketModal,
         openCancelModal,
         submitChangeRequest,
