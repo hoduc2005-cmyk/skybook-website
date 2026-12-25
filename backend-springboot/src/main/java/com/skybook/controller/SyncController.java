@@ -24,6 +24,7 @@ public class SyncController {
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter ISO_MINUTE = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
     private static final DateTimeFormatter VN_DISPLAY = DateTimeFormatter.ofPattern("HH:mm:ss dd/MM/yyyy");
+    private static final DateTimeFormatter SQL_DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final JdbcTemplate jdbc;
     private final SecureRandom random = new SecureRandom();
@@ -90,7 +91,7 @@ public class SyncController {
 
         // 4. Đánh giá công khai
         List<Map<String, Object>> reviewRows = jdbc.queryForList(
-                "SELECT dg.MaDG, dg.MaKH, kh.HoTen, dg.MaCB, dg.SoSao, dg.NoiDung, dg.TrangThai, dg.NgayTao " +
+                "SELECT dg.MaDG, dg.MaKH, kh.HoTen, dg.MaCB, dg.SoSao, dg.NoiDung, dg.TrangThai, DATE_FORMAT(dg.NgayTao, '%Y-%m-%dT%H:%i:%s') AS NgayTao " +
                 "FROM DANH_GIA dg LEFT JOIN KHACH_HANG kh ON dg.MaKH = kh.MaKH " +
                 "WHERE dg.TrangThai <> 'AN' ORDER BY dg.MaDG DESC"
         );
@@ -128,7 +129,7 @@ public class SyncController {
 
         boolean isStaffOrAdmin = "NHAN_VIEN".equalsIgnoreCase(user.vaiTro) || "QUAN_TRI".equalsIgnoreCase(user.vaiTro);
         String baseSql =
-                "SELECT dc.MaDatCho, dc.NgayDat, dc.HanThanhToan, dc.TongTien, dc.TrangThai, dc.MaKH, " +
+                "SELECT dc.MaDatCho, DATE_FORMAT(dc.NgayDat, '%Y-%m-%dT%H:%i:%s') AS NgayDat, DATE_FORMAT(dc.HanThanhToan, '%Y-%m-%dT%H:%i:%s') AS HanThanhToan, dc.TongTien, dc.TrangThai, dc.MaKH, " +
                 "       ve.MaVe, ve.MaCB, ve.GiaVe, " +
                 "       gh.SoGhe, gh.HangGhe, " +
                 "       hk.HoTen AS TenHK, hk.CCCD, hk.NgaySinh, hk.GioiTinh, " +
@@ -230,7 +231,7 @@ public class SyncController {
 
             if (isPending) {
                 jdbc.update("UPDATE GHE_NGOI SET TrangThaiGhe = 'DANG_GIU', HanGiuCho = ? WHERE MaGhe = ?",
-                        Timestamp.valueOf(expVn), maGhe);
+                        expVn.format(SQL_DT), maGhe);
             } else {
                 jdbc.update("UPDATE GHE_NGOI SET TrangThaiGhe = 'DA_DAT', HanGiuCho = NULL WHERE MaGhe = ?", maGhe);
             }
@@ -243,7 +244,7 @@ public class SyncController {
             String maDatCho = genId("SB", 6);
             String dcStatus = isPending ? "CHO_THANH_TOAN" : "DA_THANH_TOAN";
             jdbc.update("INSERT INTO DAT_CHO (MaDatCho, NgayDat, HanThanhToan, TongTien, TrangThai, MaKH, MaGG) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    maDatCho, Timestamp.valueOf(nowVn), Timestamp.valueOf(expVn), tongTien, dcStatus, maKH, maGG);
+                    maDatCho, nowVn.format(SQL_DT), expVn.format(SQL_DT), tongTien, dcStatus, maKH, maGG);
 
             String maVe = genId("VE", 7);
             String veStatus = isPending ? "CHO_PHAT_HANH" : "DA_PHAT_HANH";
@@ -254,7 +255,7 @@ public class SyncController {
             if (!isPending) {
                 String maTT = genId("TT", 7);
                 jdbc.update("INSERT INTO THANH_TOAN (MaTT, MaDatCho, SoTien, NgayThanhToan, PhuongThuc, TrangThai) VALUES (?, ?, ?, ?, ?, 'THANH_CONG')",
-                        maTT, maDatCho, tongTien, Timestamp.valueOf(nowVn), paymentMethod);
+                        maTT, maDatCho, tongTien, nowVn.format(SQL_DT), paymentMethod);
             }
 
             Map<String, Object> rec = new LinkedHashMap<>();
@@ -311,7 +312,7 @@ public class SyncController {
 
         String maTT = genId("TT", 7);
         jdbc.update("INSERT INTO THANH_TOAN (MaTT, MaDatCho, SoTien, NgayThanhToan, PhuongThuc, TrangThai) VALUES (?, ?, ?, ?, ?, 'THANH_CONG')",
-                maTT, maDatCho, tongTien, Timestamp.valueOf(nowVn), method);
+                maTT, maDatCho, tongTien, nowVn.format(SQL_DT), method);
 
         List<String> maVeList = jdbc.queryForList("SELECT MaVe FROM VE_MAY_BAY WHERE MaDatCho = ?", String.class, maDatCho);
         String maVe = maVeList.isEmpty() ? ("VE" + maDatCho) : maVeList.get(0);
@@ -393,7 +394,7 @@ public class SyncController {
 
         LocalDateTime nowVn = LocalDateTime.now(VN_ZONE);
         jdbc.update("INSERT INTO DANH_GIA (MaKH, MaCB, SoSao, NoiDung, TrangThai, NgayTao) VALUES (?, ?, ?, ?, 'CONG_KHAI', ?)",
-                maKH, maCB, soSao, noiDung, Timestamp.valueOf(nowVn));
+                maKH, maCB, soSao, noiDung, nowVn.format(SQL_DT));
 
         return ResponseEntity.ok(Map.of(
                 "message", "Cảm ơn bạn đã gửi đánh giá chuyến bay!",
@@ -424,7 +425,7 @@ public class SyncController {
 
     /* ==================== CÁC HÀM TIỆN ÍCH NỘI BỘ ==================== */
     private void expireOverduePending() {
-        Timestamp nowTs = Timestamp.valueOf(LocalDateTime.now(VN_ZONE));
+        String nowTs = LocalDateTime.now(VN_ZONE).format(SQL_DT);
         List<String> expiredIds = jdbc.queryForList(
                 "SELECT MaDatCho FROM DAT_CHO WHERE TrangThai = 'CHO_THANH_TOAN' AND HanThanhToan < ?",
                 String.class, nowTs);
