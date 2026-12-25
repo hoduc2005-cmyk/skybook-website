@@ -463,8 +463,6 @@ const App = (() => {
     function openForgotPasswordModal() {
         const loginInput = document.getElementById("loginEmail");
         const prefill = loginInput ? loginInput.value.trim() : "";
-        const parentModal = loginInput ? loginInput.closest('[id*="Modal"]') : null;
-        if (parentModal) parentModal.classList.add("an");
         closeModal("authModal");
 
         const titleEl = document.getElementById("actionModalTitle");
