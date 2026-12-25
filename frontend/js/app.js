@@ -10,7 +10,10 @@ const App = (() => {
     let syncInFlight = false;
 
     function isRealAuthed() {
-        return SkyBookAPI.isRealBackend() && Boolean(SkyBookAPI.getToken());
+        const tok = SkyBookAPI.getToken();
+        if (!SkyBookAPI.isRealBackend() || !tok) return false;
+        const sig = String(tok).split(".")[2] || "";
+        return !sig.startsWith("eyJzaWci");
     }
 
     async function syncPublicFromBackend(force = false) {
@@ -1069,6 +1072,12 @@ const App = (() => {
                 await syncPublicFromBackend(true);
                 await syncBookingsFromBackend(true);
             } catch (err) {
+                if (/access denied|401|403|forbidden|unauthorized/i.test(err.message || "")) {
+                    SkyBookAPI.setToken(null);
+                    showToast("Phi\u00ean \u0111\u0103ng nh\u1eadp \u0111\u00e3 h\u1ebft h\u1ea1n, vui l\u00f2ng \u0111\u0103ng nh\u1eadp l\u1ea1i b\u1eb1ng t\u00e0i kho\u1ea3n th\u1eadt!", true);
+                    openAuthModal("login");
+                    return;
+                }
                 showToast(err.message || "Đặt vé thất bại trên máy chủ!", true);
                 await syncPublicFromBackend(true);
                 return;
